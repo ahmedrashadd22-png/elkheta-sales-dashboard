@@ -11,7 +11,6 @@ import {
   TrendingUp,
   Award,
   AlertCircle,
-  Filter,
   RotateCcw,
   Sun,
   Moon,
@@ -27,6 +26,7 @@ import {
   BarChart3,
   HelpCircle,
   ArrowUpDown,
+  Globe,
   X
 } from 'lucide-react';
 import {
@@ -51,6 +51,7 @@ import {
   getStorageStatus
 } from './cloudEngine';
 import { THEMES } from './theme';
+import { formatMonthLabel } from './i18n';
 import ProductIntelligencePage from './ProductIntelligencePage';
 import LeadSourcesPage from './LeadSourcesPage';
 import AgentInspectorModal from './components/AgentInspectorModal';
@@ -60,12 +61,26 @@ import SupabaseModal from './components/SupabaseModal';
 
 function App() {
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('warm_clay_theme') === 'dark');
+  const [lang, setLang] = useState(() => (localStorage.getItem('elkheta_lang') === 'en' ? 'en' : 'ar'));
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+
+  const isEn = lang === 'en';
+  const cur = isEn ? 'EGP' : 'ج';
+  const dir = isEn ? 'ltr' : 'rtl';
   const t = darkMode ? THEMES.dark : THEMES.light;
 
   useEffect(() => {
     localStorage.setItem('warm_clay_theme', darkMode ? 'dark' : 'light');
   }, [darkMode]);
+
+  useEffect(() => {
+    localStorage.setItem('elkheta_lang', lang);
+    document.documentElement.lang = lang;
+    document.documentElement.dir = isEn ? 'ltr' : 'rtl';
+    document.title = isEn
+      ? 'Elkheta — Sales Intelligence Dashboard'
+      : 'منصة الخطة — داشبورد مبيعات السيلز';
+  }, [lang, isEn]);
 
   const [activePage, setActivePage] = useState('overview'); // 'overview' | 'intelligence' | 'sources'
 
@@ -161,7 +176,7 @@ function App() {
       setCloudDbState(db);
       applyComputationFromDb(db, start, end, stFilter);
     } catch (err) {
-      setError(err.message || 'تعذر تحميل البيانات.');
+      setError(err.message || (isEn ? 'Failed to load database.' : 'تعذر تحميل البيانات.'));
     } finally {
       setLoading(false);
     }
@@ -186,7 +201,11 @@ function App() {
 
   const handleUploadAndSave = async () => {
     if (!files.leads && !files.payment) {
-      setError('يرجى اختيار شيت الليدز أو شيت الاشتراكات (Subscriptions.xlsx) أولاً.');
+      setError(
+        isEn
+          ? 'Please select a Leads sheet or Subscriptions.xlsx first.'
+          : 'يرجى اختيار شيت الليدز أو شيت الاشتراكات (Subscriptions.xlsx) أولاً.'
+      );
       return;
     }
     setError('');
@@ -204,14 +223,17 @@ function App() {
       setUploadReport(report || null);
       setFiles({ leads: null, payment: null });
     } catch (err) {
-      setError(err.message || 'حدث خطأ أثناء معالجة الملفات.');
+      setError(err.message || (isEn ? 'Error processing uploaded files.' : 'حدث خطأ أثناء معالجة الملفات.'));
     } finally {
       setUploading(false);
     }
   };
 
   const handleClearTable = async (table, label) => {
-    if (!window.confirm(`هل أنت متأكد من مسح (${label})؟`)) return;
+    const msg = isEn
+      ? `Are you sure you want to clear (${label})?`
+      : `هل أنت متأكد من مسح (${label})؟`;
+    if (!window.confirm(msg)) return;
     setLoading(true);
     try {
       const currentDb = await loadCloudDb(true);
@@ -220,7 +242,7 @@ function App() {
       applyComputationFromDb(updatedDb, startDate, endDate, studentTypeFilter);
       setUploadReport(null);
     } catch (err) {
-      setError(err.message || 'تعذر المسح.');
+      setError(err.message || (isEn ? 'Failed to clear table.' : 'تعذر المسح.'));
     } finally {
       setLoading(false);
     }
@@ -441,8 +463,10 @@ function App() {
 
   const handleCreateNewTeam = async () => {
     const trimmed = newTeamName.trim();
-    if (!trimmed) return setError('يرجى إدخال اسم التيم أولاً.');
-    if (selectedAgentIds.length === 0) return setError('يرجى تحديد موظف سيلز واحد على الأقل.');
+    if (!trimmed) return setError(isEn ? 'Please enter a team name first.' : 'يرجى إدخال اسم التيم أولاً.');
+    if (selectedAgentIds.length === 0) {
+      return setError(isEn ? 'Please select at least one sales rep.' : 'يرجى تحديد موظف سيلز واحد على الأقل.');
+    }
     setError('');
     setSavingTeams(true);
     try {
@@ -451,9 +475,13 @@ function App() {
       setSavedTeams(nextTeams);
       setActiveTeamId(newTeam.id);
       await saveTeamsToCloud(nextTeams);
-      setTeamFeedback(`تم حفظ "${trimmed}" (${selectedAgentIds.length} سيلز) بنجاح!`);
+      setTeamFeedback(
+        isEn
+          ? `Saved "${trimmed}" (${selectedAgentIds.length} reps) successfully!`
+          : `تم حفظ "${trimmed}" (${selectedAgentIds.length} سيلز) بنجاح!`
+      );
     } catch (_) {
-      setTeamFeedback(`تم حفظ "${trimmed}" محلياً!`);
+      setTeamFeedback(isEn ? `Saved "${trimmed}" locally!` : `تم حفظ "${trimmed}" محلياً!`);
     } finally {
       setSavingTeams(false);
     }
@@ -469,9 +497,13 @@ function App() {
       );
       setSavedTeams(nextTeams);
       await saveTeamsToCloud(nextTeams);
-      setTeamFeedback(`تم تحديث التيم (${selectedAgentIds.length} سيلز) بنجاح!`);
+      setTeamFeedback(
+        isEn
+          ? `Updated team (${selectedAgentIds.length} reps) successfully!`
+          : `تم تحديث التيم (${selectedAgentIds.length} سيلز) بنجاح!`
+      );
     } catch (_) {
-      setTeamFeedback('تم تحديث التيم محلياً!');
+      setTeamFeedback(isEn ? 'Updated team locally!' : 'تم تحديث التيم محلياً!');
     } finally {
       setSavingTeams(false);
     }
@@ -479,7 +511,7 @@ function App() {
 
   const handleDeleteTeam = async (teamId, teamName, e) => {
     e.stopPropagation();
-    if (!window.confirm(`حذف تيم "${teamName}"؟`)) return;
+    if (!window.confirm(isEn ? `Delete team "${teamName}"?` : `حذف تيم "${teamName}"؟`)) return;
     setSavingTeams(true);
     try {
       const nextTeams = savedTeams.filter((tm) => tm.id !== teamId);
@@ -489,7 +521,7 @@ function App() {
         setNewTeamName('');
       }
       await saveTeamsToCloud(nextTeams);
-      setTeamFeedback(`تم حذف تيم "${teamName}".`);
+      setTeamFeedback(isEn ? `Deleted team "${teamName}".` : `تم حذف تيم "${teamName}".`);
     } finally {
       setSavingTeams(false);
     }
@@ -503,7 +535,7 @@ function App() {
       const cloudDb = cloudDbState || (await loadCloudDb(false));
       setInspectedAgent(getAgentSubscriptionsDetails(cloudDb, empId, startDate, endDate));
     } catch (_) {
-      setError('تعذر فتح تفاصيل السيلز.');
+      setError(isEn ? 'Failed to load agent details.' : 'تعذر فتح تفاصيل السيلز.');
     }
   };
 
@@ -512,33 +544,58 @@ function App() {
     if (!rowsToExport || rowsToExport.length === 0) return;
     const filterLabel =
       studentTypeFilter === 'new'
-        ? 'New Only (طلاب جدد فقط)'
+        ? isEn ? 'New Only' : 'New Only (طلاب جدد فقط)'
         : studentTypeFilter === 'renewal'
-        ? 'Renewal Only (تجديد فقط)'
-        : 'All (الكل)';
+        ? isEn ? 'Renewal Only' : 'Renewal Only (تجديد فقط)'
+        : isEn ? 'All' : 'All (الكل)';
 
-    const exportRows = rowsToExport.map((row, idx) => ({
-      '#': idx + 1,
-      'الترتيب العام': `#${globalRankMap.get(row.employeeId) || idx + 1} / ${data.length}`,
-      'موظف السيلز': row.employeeName || row.employeeId,
-      'كود الموظف': row.employeeId || '-',
-      'فلتر الطلاب': filterLabel,
-      'الليدز': Number(row.Total_Leads) || 0,
-      'طلاب جدد (New)': Number(row.New_Students) || 0,
-      'نسبة New %': `${row.New_Pct ?? 0}%`,
-      'إيراد New': Number(row.New_Revenue) || 0,
-      'طلاب تجديد (Renewal)': Number(row.Renewal_Students) || 0,
-      'نسبة Renewal %': `${row.Renewal_Pct ?? 0}%`,
-      'إيراد Renewal': Number(row.Renewal_Revenue) || 0,
-      'أوردرات فوري': Number(row.Fawry_Orders) || 0,
-      'إيراد فوري': Number(row.Fawry_Revenue) || 0,
-      'أوردرات فودافون': Number(row.Vodafone_Orders) || 0,
-      'إيراد فودافون': Number(row.Vodafone_Revenue) || 0,
-      'إجمالي الأوردرات': Number(row.Total_Orders) || 0,
-      'إجمالي الإيراد': Number(row.Total_Revenue) || 0,
-      'النقاط': Number(row.Points) || 0,
-      'معدل التحويل': `${row.Conversion_Rate}%`
-    }));
+    const exportRows = rowsToExport.map((row, idx) =>
+      isEn
+        ? {
+            '#': idx + 1,
+            'Global Rank': `#${globalRankMap.get(row.employeeId) || idx + 1} / ${data.length}`,
+            'Sales Rep': row.employeeName || row.employeeId,
+            'Employee ID': row.employeeId || '-',
+            'Student Filter': filterLabel,
+            Leads: Number(row.Total_Leads) || 0,
+            'New Students': Number(row.New_Students) || 0,
+            'New %': `${row.New_Pct ?? 0}%`,
+            'New Revenue': Number(row.New_Revenue) || 0,
+            'Renewal Students': Number(row.Renewal_Students) || 0,
+            'Renewal %': `${row.Renewal_Pct ?? 0}%`,
+            'Renewal Revenue': Number(row.Renewal_Revenue) || 0,
+            'Fawry Orders': Number(row.Fawry_Orders) || 0,
+            'Fawry Revenue': Number(row.Fawry_Revenue) || 0,
+            'Vodafone Orders': Number(row.Vodafone_Orders) || 0,
+            'Vodafone Revenue': Number(row.Vodafone_Revenue) || 0,
+            'Total Orders': Number(row.Total_Orders) || 0,
+            'Total Revenue': Number(row.Total_Revenue) || 0,
+            Points: Number(row.Points) || 0,
+            'Conversion Rate': `${row.Conversion_Rate}%`
+          }
+        : {
+            '#': idx + 1,
+            'الترتيب العام': `#${globalRankMap.get(row.employeeId) || idx + 1} / ${data.length}`,
+            'موظف السيلز': row.employeeName || row.employeeId,
+            'كود الموظف': row.employeeId || '-',
+            'فلتر الطلاب': filterLabel,
+            'الليدز': Number(row.Total_Leads) || 0,
+            'طلاب جدد (New)': Number(row.New_Students) || 0,
+            'نسبة New %': `${row.New_Pct ?? 0}%`,
+            'إيراد New': Number(row.New_Revenue) || 0,
+            'طلاب تجديد (Renewal)': Number(row.Renewal_Students) || 0,
+            'نسبة Renewal %': `${row.Renewal_Pct ?? 0}%`,
+            'إيراد Renewal': Number(row.Renewal_Revenue) || 0,
+            'أوردرات فوري': Number(row.Fawry_Orders) || 0,
+            'إيراد فوري': Number(row.Fawry_Revenue) || 0,
+            'أوردرات فودافون': Number(row.Vodafone_Orders) || 0,
+            'إيراد فودافون': Number(row.Vodafone_Revenue) || 0,
+            'إجمالي الأوردرات': Number(row.Total_Orders) || 0,
+            'إجمالي الإيراد': Number(row.Total_Revenue) || 0,
+            'النقاط': Number(row.Points) || 0,
+            'معدل التحويل': `${row.Conversion_Rate}%`
+          }
+    );
 
     const sum = (k) => rowsToExport.reduce((a, r) => a + (Number(r[k]) || 0), 0);
     const sumLeads = sum('Total_Leads');
@@ -548,32 +605,57 @@ function App() {
     const sumOrd = sum('Total_Orders');
     const sumRev = Math.round(sum('Total_Revenue') * 100) / 100;
 
-    exportRows.push({
-      '#': 'TOTAL',
-      'الترتيب العام': '-',
-      'موظف السيلز': `${teamTitle} (${rowsToExport.length} سيلز)`,
-      'كود الموظف': '',
-      'فلتر الطلاب': filterLabel,
-      'الليدز': sumLeads,
-      'طلاب جدد (New)': sumNewStu,
-      'نسبة New %': `${denom > 0 ? ((sumNewStu / denom) * 100).toFixed(1) : '0.0'}%`,
-      'إيراد New': Math.round(sum('New_Revenue') * 100) / 100,
-      'طلاب تجديد (Renewal)': sumRenStu,
-      'نسبة Renewal %': `${denom > 0 ? ((sumRenStu / denom) * 100).toFixed(1) : '0.0'}%`,
-      'إيراد Renewal': Math.round(sum('Renewal_Revenue') * 100) / 100,
-      'أوردرات فوري': sum('Fawry_Orders'),
-      'إيراد فوري': Math.round(sum('Fawry_Revenue') * 100) / 100,
-      'أوردرات فودافون': sum('Vodafone_Orders'),
-      'إيراد فودافون': Math.round(sum('Vodafone_Revenue') * 100) / 100,
-      'إجمالي الأوردرات': sumOrd,
-      'إجمالي الإيراد': sumRev,
-      'النقاط': Math.round((sumRev / 250) * 100) / 100,
-      'معدل التحويل': `${sumLeads > 0 ? ((sumOrd / sumLeads) * 100).toFixed(2) : '0.00'}%`
-    });
+    exportRows.push(
+      isEn
+        ? {
+            '#': 'TOTAL',
+            'Global Rank': '-',
+            'Sales Rep': `${teamTitle} (${rowsToExport.length} reps)`,
+            'Employee ID': '',
+            'Student Filter': filterLabel,
+            Leads: sumLeads,
+            'New Students': sumNewStu,
+            'New %': `${denom > 0 ? ((sumNewStu / denom) * 100).toFixed(1) : '0.0'}%`,
+            'New Revenue': Math.round(sum('New_Revenue') * 100) / 100,
+            'Renewal Students': sumRenStu,
+            'Renewal %': `${denom > 0 ? ((sumRenStu / denom) * 100).toFixed(1) : '0.0'}%`,
+            'Renewal Revenue': Math.round(sum('Renewal_Revenue') * 100) / 100,
+            'Fawry Orders': sum('Fawry_Orders'),
+            'Fawry Revenue': Math.round(sum('Fawry_Revenue') * 100) / 100,
+            'Vodafone Orders': sum('Vodafone_Orders'),
+            'Vodafone Revenue': Math.round(sum('Vodafone_Revenue') * 100) / 100,
+            'Total Orders': sumOrd,
+            'Total Revenue': sumRev,
+            Points: Math.round((sumRev / 250) * 100) / 100,
+            'Conversion Rate': `${sumLeads > 0 ? ((sumOrd / sumLeads) * 100).toFixed(2) : '0.00'}%`
+          }
+        : {
+            '#': 'TOTAL',
+            'الترتيب العام': '-',
+            'موظف السيلز': `${teamTitle} (${rowsToExport.length} سيلز)`,
+            'كود الموظف': '',
+            'فلتر الطلاب': filterLabel,
+            'الليدز': sumLeads,
+            'طلاب جدد (New)': sumNewStu,
+            'نسبة New %': `${denom > 0 ? ((sumNewStu / denom) * 100).toFixed(1) : '0.0'}%`,
+            'إيراد New': Math.round(sum('New_Revenue') * 100) / 100,
+            'طلاب تجديد (Renewal)': sumRenStu,
+            'نسبة Renewal %': `${denom > 0 ? ((sumRenStu / denom) * 100).toFixed(1) : '0.0'}%`,
+            'إيراد Renewal': Math.round(sum('Renewal_Revenue') * 100) / 100,
+            'أوردرات فوري': sum('Fawry_Orders'),
+            'إيراد فوري': Math.round(sum('Fawry_Revenue') * 100) / 100,
+            'أوردرات فودافون': sum('Vodafone_Orders'),
+            'إيراد فودافون': Math.round(sum('Vodafone_Revenue') * 100) / 100,
+            'إجمالي الأوردرات': sumOrd,
+            'إجمالي الإيراد': sumRev,
+            'النقاط': Math.round((sumRev / 250) * 100) / 100,
+            'معدل التحويل': `${sumLeads > 0 ? ((sumOrd / sumLeads) * 100).toFixed(2) : '0.00'}%`
+          }
+    );
 
     const wb = XLSX.utils.book_new();
     const ws = XLSX.utils.json_to_sheet(exportRows);
-    ws['!views'] = [{ rightToLeft: true }];
+    ws['!views'] = [{ rightToLeft: !isEn }];
     XLSX.utils.book_append_sheet(wb, ws, 'Sales Performance');
 
     const periodTag = startDate || endDate ? `${startDate || 'Start'}_to_${endDate || 'End'}` : 'All_Time';
@@ -587,17 +669,31 @@ function App() {
       const db = await loadCloudDb(false);
       const { unmatchedFawry, unmatchedVoda, allUnmatched } = getUnmatchedOrdersFromCloudDb(db, startDate, endDate);
       const fmt = (list) =>
-        list.map((item, idx) => ({
-          '#': idx + 1,
-          'النوع': item.source,
-          'رقم الطالب': item.phone,
-          'رقم الدفع / ولي الأمر': item.parentPhone || '-',
-          'الصف الدراسي': item.section || '-',
-          'الباقة': item.package || '-',
-          'المادة': item.subject || '-',
-          'المبلغ': item.amount,
-          'التاريخ': item.date
-        }));
+        list.map((item, idx) =>
+          isEn
+            ? {
+                '#': idx + 1,
+                Channel: item.source,
+                'Student Phone': item.phone,
+                'Payment / Parent Phone': item.parentPhone || '-',
+                Section: item.section || '-',
+                Package: item.package || '-',
+                Subject: item.subject || '-',
+                Amount: item.amount,
+                Date: item.date
+              }
+            : {
+                '#': idx + 1,
+                'النوع': item.source,
+                'رقم الطالب': item.phone,
+                'رقم الدفع / ولي الأمر': item.parentPhone || '-',
+                'الصف الدراسي': item.section || '-',
+                'الباقة': item.package || '-',
+                'المادة': item.subject || '-',
+                'المبلغ': item.amount,
+                'التاريخ': item.date
+              }
+        );
       const wb = XLSX.utils.book_new();
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(fmt(allUnmatched)), 'All Unmatched');
       XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(fmt(unmatchedFawry)), 'Unmatched Fawry');
@@ -605,7 +701,7 @@ function App() {
       const periodTag = startDate || endDate ? `${startDate || 'Start'}_to_${endDate || 'End'}` : 'All_Time';
       XLSX.writeFile(wb, `Unmatched_Orders_${periodTag}.xlsx`);
     } catch (_) {
-      setError('تعذر تحميل شيت غير المطابقين.');
+      setError(isEn ? 'Failed to export unmatched orders.' : 'تعذر تحميل شيت غير المطابقين.');
     }
   };
 
@@ -614,36 +710,36 @@ function App() {
     const wb = XLSX.utils.book_new();
     const subRows = inspectedAgent.allOrders.map((o, idx) => ({
       '#': idx + 1,
-      'نوع الطالب': o.studentType === 'renewal' ? 'Renewal (تجديد)' : 'New (طالب جديد)',
-      'أول دفع تاريخياً': o.firstEverDate || '-',
-      'القناة': o.source,
-      'الربط': o.matchType,
-      'رقم الطالب': o.phone,
-      'رقم الدفع / ولي الأمر': o.parentPhone,
-      'الصف والباقة': o.studentName,
-      'المادة': o.subject,
-      'المبلغ': o.amount,
-      'التاريخ': o.date
+      'Student Type': o.studentType === 'renewal' ? 'Renewal' : 'New',
+      'First Ever Paid': o.firstEverDate || '-',
+      Channel: o.source,
+      Match: o.matchType,
+      'Student Phone': o.phone,
+      'Parent Phone': o.parentPhone,
+      'Section & Package': o.studentName,
+      Subject: o.subject,
+      Amount: o.amount,
+      Date: o.date
     }));
     const stuRows = (inspectedAgent.studentsList || []).map((s, idx) => ({
       '#': idx + 1,
-      'رقم الطالب': s.studentPhone,
-      'النوع': s.studentType === 'renewal' ? 'Renewal (تجديد)' : 'New (جديد)',
-      'أول دفع': s.firstEverDate,
-      'أوردرات الفترة': s.ordersCount,
-      'إجمالي المدفوع': s.totalRevenue,
-      'الصفوف': s.grades,
-      'المواد': s.subjects,
-      'السورس': s.leadSource
+      'Student Phone': s.studentPhone,
+      Type: s.studentType === 'renewal' ? 'Renewal' : 'New',
+      'First Ever Paid': s.firstEverDate,
+      'Period Orders': s.ordersCount,
+      'Total Paid': s.totalRevenue,
+      Grades: s.grades,
+      Subjects: s.subjects,
+      Source: s.leadSource
     }));
     const phoneRows = inspectedAgent.leadPhones.map((p, idx) => ({
       '#': idx + 1,
-      'رقم الهاتف': p.phone,
-      'الحالة': p.isSubscribed ? 'مشترك' : 'غير مشترك',
-      'النوع': p.isSubscribed ? (p.studentType === 'renewal' ? 'Renewal' : 'New') : '-',
-      'القنوات': p.sources,
-      'الأوردرات': p.ordersCount,
-      'إجمالي المدفوع': p.totalRevenue
+      Phone: p.phone,
+      Status: p.isSubscribed ? 'Subscribed' : 'Not Subscribed',
+      Type: p.isSubscribed ? (p.studentType === 'renewal' ? 'Renewal' : 'New') : '-',
+      Channels: p.sources,
+      Orders: p.ordersCount,
+      'Total Paid': p.totalRevenue
     }));
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(stuRows.length ? stuRows : [{ Note: 'No students' }]), 'Unique Students');
     XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(subRows.length ? subRows : [{ Note: 'No orders' }]), 'Subscriptions');
@@ -681,24 +777,50 @@ function App() {
   const fawryOrdPct = dispTotalOrd > 0 ? Math.round((dispFawryOrd / dispTotalOrd) * 100) : 50;
 
   const tableRowsToRender = isTeamMode && filterTableByTeam ? selectedRows : filteredData;
+  const tableAlign = isEn ? 'text-left' : 'text-right';
 
   const navItems = [
-    { id: 'overview', title: 'التارجت والتيمات', sub: 'أداء السيلز و New/Renewal', icon: LayoutDashboard, color: t.accent, soft: t.accentSoft },
-    { id: 'intelligence', title: 'المنتجات والباقات', sub: 'المواد والسلة المشتركة', icon: Sparkles, color: t.good, soft: t.goodSoft },
-    { id: 'sources', title: 'السورسات وحاسبة الـ 1000', sub: 'مصادر الليدز والتجديد', icon: Award, color: t.teal, soft: t.tealSoft }
+    {
+      id: 'overview',
+      title: isEn ? 'Target & Teams' : 'التارجت والتيمات',
+      sub: isEn ? 'Sales KPIs & New/Renewal' : 'أداء السيلز و New/Renewal',
+      icon: LayoutDashboard,
+      color: t.accent,
+      soft: t.accentSoft
+    },
+    {
+      id: 'intelligence',
+      title: isEn ? 'Products & Bundles' : 'المنتجات والباقات',
+      sub: isEn ? 'Subjects & Cross-Sell' : 'المواد والسلة المشتركة',
+      icon: Sparkles,
+      color: t.good,
+      soft: t.goodSoft
+    },
+    {
+      id: 'sources',
+      title: isEn ? 'Sources & 1,000 Calc' : 'السورسات وحاسبة الـ 1000',
+      sub: isEn ? 'Lead Sources & Renewal' : 'مصادر الليدز والتجديد',
+      icon: Award,
+      color: t.teal,
+      soft: t.tealSoft
+    }
   ];
+
+  const toggleLanguage = () => setLang((prev) => (prev === 'ar' ? 'en' : 'ar'));
 
   return (
     <div
       className="min-h-screen transition-colors duration-200 flex flex-col lg:flex-row"
       style={{ backgroundColor: t.pageBg, color: t.textPrimary }}
-      dir="rtl"
+      dir={dir}
     >
-      {/* 1. Full-Height Collapsible Right Sidebar */}
+      {/* 1. Full-Height Collapsible Sidebar (Right in AR / Left in EN) */}
       <aside
         className={`w-full ${
           sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-[244px]'
-        } shrink-0 lg:h-screen lg:sticky lg:top-0 border-b lg:border-b-0 lg:border-l transition-all duration-200 flex flex-col justify-between z-20`}
+        } shrink-0 lg:h-screen lg:sticky lg:top-0 border-b lg:border-b-0 ${
+          isEn ? 'lg:border-r' : 'lg:border-l'
+        } transition-all duration-200 flex flex-col justify-between z-20`}
         style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder }}
       >
         <div className="p-3.5 space-y-5">
@@ -714,7 +836,7 @@ function App() {
               {!sidebarCollapsed && (
                 <div className="min-w-0">
                   <div className="text-sm font-black leading-tight truncate" style={{ color: t.textPrimary }}>
-                    مبيعات الخطة
+                    {isEn ? 'Elkheta Sales' : 'مبيعات الخطة'}
                   </div>
                   <div className="text-[11px] font-semibold truncate" style={{ color: t.textMuted }}>
                     Sales Intelligence
@@ -726,9 +848,19 @@ function App() {
               onClick={() => setSidebarCollapsed((c) => !c)}
               className="hidden lg:flex p-1.5 rounded-lg border cursor-pointer transition-colors"
               style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textSecondary }}
-              title={sidebarCollapsed ? 'توسيع القائمة' : 'تصغير القائمة'}
+              title={
+                sidebarCollapsed
+                  ? isEn ? 'Expand sidebar' : 'توسيع القائمة'
+                  : isEn ? 'Collapse sidebar' : 'تصغير القائمة'
+              }
             >
-              {sidebarCollapsed ? <ChevronLeft size={15} /> : <ChevronRight size={15} />}
+              {isEn ? (
+                sidebarCollapsed ? <ChevronRight size={15} /> : <ChevronLeft size={15} />
+              ) : sidebarCollapsed ? (
+                <ChevronLeft size={15} />
+              ) : (
+                <ChevronRight size={15} />
+              )}
             </button>
           </div>
 
@@ -742,9 +874,9 @@ function App() {
                   key={item.id}
                   onClick={() => setActivePage(item.id)}
                   title={item.title}
-                  className={`relative flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold transition-all cursor-pointer shrink-0 lg:w-full text-right border ${
-                    sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''
-                  }`}
+                  className={`relative flex items-center gap-2.5 px-3 py-2.5 rounded-xl font-bold transition-all cursor-pointer shrink-0 lg:w-full ${
+                    isEn ? 'text-left' : 'text-right'
+                  } border ${sidebarCollapsed ? 'lg:justify-center lg:px-2' : ''}`}
                   style={{
                     backgroundColor: active ? item.soft : 'transparent',
                     borderColor: active ? item.color : 'transparent',
@@ -753,7 +885,9 @@ function App() {
                 >
                   {active && !sidebarCollapsed && (
                     <span
-                      className="hidden lg:block absolute right-0 top-2 bottom-2 w-1 rounded-l-full"
+                      className={`hidden lg:block absolute ${
+                        isEn ? 'left-0 rounded-r-full' : 'right-0 rounded-l-full'
+                      } top-2 bottom-2 w-1`}
                       style={{ backgroundColor: item.color }}
                     />
                   )}
@@ -774,12 +908,12 @@ function App() {
           </nav>
         </div>
 
-        {/* Bottom Actions: Cloud Status + Upload + Theme */}
+        {/* Bottom Actions: Cloud Status + Upload + Language + Refresh + Theme */}
         <div className="p-3.5 border-t space-y-2" style={{ borderColor: t.cardBorder }}>
           {/* Storage Status Button */}
           <button
             onClick={() => setShowSupabaseModal(true)}
-            title="إعدادات قاعدة البيانات السحابية (Supabase)"
+            title={isEn ? 'Supabase Cloud Database Settings' : 'إعدادات قاعدة البيانات السحابية (Supabase)'}
             className={`w-full px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-2 cursor-pointer transition-colors ${
               sidebarCollapsed ? 'justify-center px-2' : 'justify-between'
             }`}
@@ -793,7 +927,9 @@ function App() {
               <Cloud size={15} className="shrink-0" />
               {!sidebarCollapsed && (
                 <span className="truncate">
-                  {storageStatus.mode === 'supabase' ? 'Supabase متصل' : 'ربط Supabase'}
+                  {storageStatus.mode === 'supabase'
+                    ? isEn ? 'Supabase Connected' : 'Supabase متصل'
+                    : isEn ? 'Connect Supabase' : 'ربط Supabase'}
                 </span>
               )}
             </span>
@@ -808,12 +944,27 @@ function App() {
           {/* Upload Sheets Shortcut */}
           <button
             onClick={() => setShowUploadModal(true)}
-            title="رفع وتحديث الشيتات"
-            className={`w-full px-3 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90`}
+            title={isEn ? 'Upload / Update Sheets' : 'رفع وتحديث الشيتات'}
+            className="w-full px-3 py-2 rounded-xl text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-opacity hover:opacity-90"
             style={{ backgroundColor: t.accent, color: '#FDFBF7' }}
           >
             <Upload size={15} className="shrink-0" />
-            {!sidebarCollapsed && <span>رفع / تحديث الشيتات</span>}
+            {!sidebarCollapsed && <span>{isEn ? 'Upload / Update Sheets' : 'رفع / تحديث الشيتات'}</span>}
+          </button>
+
+          {/* Language Switcher (AR <-> EN) */}
+          <button
+            onClick={toggleLanguage}
+            title={isEn ? 'Switch to Arabic (العربية)' : 'Switch to English'}
+            className="w-full py-2 px-2.5 rounded-xl border text-xs font-extrabold flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            style={{
+              backgroundColor: isEn ? t.tealSoft : t.inputBg,
+              borderColor: isEn ? t.teal : t.cardBorder,
+              color: isEn ? t.teal : t.textPrimary
+            }}
+          >
+            <Globe size={14} className="shrink-0" />
+            {!sidebarCollapsed && <span>{isEn ? 'العربية (AR)' : 'English (EN)'}</span>}
           </button>
 
           {/* Refresh & Dark Mode */}
@@ -821,21 +972,21 @@ function App() {
             <button
               onClick={() => fetchPerformance(startDate, endDate, true)}
               disabled={loading}
-              title="تحديث البيانات"
+              title={isEn ? 'Refresh data' : 'تحديث البيانات'}
               className="py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textSecondary }}
             >
               <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
-              {!sidebarCollapsed && <span>تحديث</span>}
+              {!sidebarCollapsed && <span>{isEn ? 'Refresh' : 'تحديث'}</span>}
             </button>
             <button
               onClick={() => setDarkMode((d) => !d)}
-              title={darkMode ? 'الوضع النهاري' : 'الوضع الليلي'}
+              title={darkMode ? (isEn ? 'Light Mode' : 'الوضع النهاري') : isEn ? 'Dark Mode' : 'الوضع الليلي'}
               className="py-2 px-2.5 rounded-xl border text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer"
               style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textSecondary }}
             >
               {darkMode ? <Sun size={14} /> : <Moon size={14} />}
-              {!sidebarCollapsed && <span>{darkMode ? 'نهاري' : 'ليلي'}</span>}
+              {!sidebarCollapsed && <span>{darkMode ? (isEn ? 'Light' : 'نهاري') : isEn ? 'Dark' : 'ليلي'}</span>}
             </button>
           </div>
         </div>
@@ -844,11 +995,11 @@ function App() {
       {/* 2. Main Content Area */}
       <main className="flex-1 min-w-0 p-4 md:p-6 max-w-[1440px] w-full mx-auto space-y-5">
         {activePage === 'intelligence' && (
-          <ProductIntelligencePage cloudDb={cloudDbState} theme={t} />
+          <ProductIntelligencePage cloudDb={cloudDbState} theme={t} lang={lang} />
         )}
 
         {activePage === 'sources' && (
-          <LeadSourcesPage cloudDb={cloudDbState} t={t} />
+          <LeadSourcesPage cloudDb={cloudDbState} t={t} lang={lang} />
         )}
 
         {activePage === 'overview' && (
@@ -857,15 +1008,17 @@ function App() {
             <header className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h1 className="text-xl md:text-2xl font-black tracking-tight" style={{ color: t.textPrimary }}>
-                  تارجت السيلز والتيمات
+                  {isEn ? 'Sales Target & Teams' : 'تارجت السيلز والتيمات'}
                 </h1>
                 <div className="flex flex-wrap items-center gap-2 mt-1 text-xs font-semibold" style={{ color: t.textMuted }}>
                   <span className="inline-flex items-center gap-1">
                     <Database size={13} style={{ color: t.accent }} />
-                    {(dbSummary?.leads_count || 0).toLocaleString()} ليد
+                    {(dbSummary?.leads_count || 0).toLocaleString()} {isEn ? 'leads' : 'ليد'}
                   </span>
                   <span>•</span>
-                  <span>{(dbSummary?.payment_total_count || 0).toLocaleString()} عملية دفع</span>
+                  <span>
+                    {(dbSummary?.payment_total_count || 0).toLocaleString()} {isEn ? 'subscriptions' : 'عملية دفع'}
+                  </span>
                   {dbSummary?.min_date && dbSummary?.max_date && (
                     <>
                       <span>•</span>
@@ -879,6 +1032,19 @@ function App() {
 
               <div className="flex flex-wrap items-center gap-2">
                 <button
+                  onClick={toggleLanguage}
+                  className="px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer transition-colors"
+                  style={{
+                    backgroundColor: isEn ? t.tealSoft : t.cardBg,
+                    borderColor: isEn ? t.teal : t.cardBorder,
+                    color: isEn ? t.teal : t.textPrimary
+                  }}
+                  title={isEn ? 'التحويل للعربية' : 'Switch to English'}
+                >
+                  <Globe size={14} />
+                  <span>{isEn ? 'عربي' : 'EN'}</span>
+                </button>
+                <button
                   onClick={() => setTooltipsEnabled((v) => !v)}
                   className="px-3 py-2 rounded-xl border text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
                   style={{
@@ -886,10 +1052,10 @@ function App() {
                     borderColor: tooltipsEnabled ? t.accent : t.cardBorder,
                     color: tooltipsEnabled ? t.accent : t.textMuted
                   }}
-                  title="تشغيل أو إيقاف الشرح التوضيحي عند الوقوف بالماوس"
+                  title={isEn ? 'Toggle hover formula tooltips' : 'تشغيل أو إيقاف الشرح التوضيحي عند الوقوف بالماوس'}
                 >
                   <HelpCircle size={14} />
-                  <span>شرح الأرقام</span>
+                  <span>{isEn ? 'Tooltips' : 'شرح الأرقام'}</span>
                 </button>
                 {(dbSummary?.payment_total_count || 0) > 0 && (
                   <button
@@ -907,7 +1073,7 @@ function App() {
                   style={{ backgroundColor: t.accent, color: '#FDFBF7' }}
                 >
                   <Upload size={14} />
-                  <span>تحديث الشيتات</span>
+                  <span>{isEn ? 'Update Sheets' : 'تحديث الشيتات'}</span>
                 </button>
               </div>
             </header>
@@ -931,13 +1097,19 @@ function App() {
                     className="w-full px-3 py-2 rounded-xl border text-xs font-extrabold focus:outline-none cursor-pointer"
                     style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
                   >
-                    <option value="all">🌐 كل الفترات ({(dbSummary?.payment_total_count || 0).toLocaleString()} عملية)</option>
+                    <option value="all">
+                      {isEn
+                        ? `🌐 All Time (${(dbSummary?.payment_total_count || 0).toLocaleString()} orders)`
+                        : `🌐 كل الفترات (${(dbSummary?.payment_total_count || 0).toLocaleString()} عملية)`}
+                    </option>
                     {(dbSummary?.available_months || []).map((m) => (
                       <option key={m.ym} value={m.ym}>
-                        🎯 {m.label} ({m.count.toLocaleString()})
+                        🎯 {formatMonthLabel(m, lang)} ({m.count.toLocaleString()})
                       </option>
                     ))}
-                    <option value="custom">📅 فترة مخصصة (تحديد تاريخين)...</option>
+                    <option value="custom">
+                      {isEn ? '📅 Custom date range...' : '📅 فترة مخصصة (تحديد تاريخين)...'}
+                    </option>
                   </select>
                 </div>
 
@@ -951,7 +1123,9 @@ function App() {
                       className="px-2.5 py-1.5 rounded-xl border text-xs font-bold focus:outline-none"
                       style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
                     />
-                    <span className="text-xs font-bold" style={{ color: t.textMuted }}>إلى</span>
+                    <span className="text-xs font-bold" style={{ color: t.textMuted }}>
+                      {isEn ? 'to' : 'إلى'}
+                    </span>
                     <input
                       type="date"
                       value={endDate}
@@ -967,15 +1141,19 @@ function App() {
                   className="p-1 rounded-xl border flex items-center gap-1"
                   style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}
                   {...tipProps(
-                    'فلتر نوع الطالب (New vs Renewal)',
-                    'يحدد أي اشتراكات تدخل في حساب التارجت والجدول والنقاط.',
-                    'New = أول دفع للطالب تاريخياً داخل الفترة • Renewal = طالب دفع قبل بداية الفترة وجدد'
+                    isEn ? 'Student Type Filter (New vs Renewal)' : 'فلتر نوع الطالب (New vs Renewal)',
+                    isEn
+                      ? 'Controls which subscriptions count toward Target revenue, orders, points, and rankings.'
+                      : 'يحدد أي اشتراكات تدخل في حساب التارجت والجدول والنقاط.',
+                    isEn
+                      ? 'New = first payment ever inside period • Renewal = paid before period start'
+                      : 'New = أول دفع للطالب تاريخياً داخل الفترة • Renewal = طالب دفع قبل بداية الفترة وجدد'
                   )}
                 >
                   {[
-                    { id: 'all', label: 'الكل', count: periodSummary?.all_matched_total_students || 0, bg: t.accent },
-                    { id: 'new', label: '🟢 جديد (New)', count: periodSummary?.all_matched_new_students || 0, bg: t.good },
-                    { id: 'renewal', label: '🔵 تجديد', count: periodSummary?.all_matched_renewal_students || 0, bg: t.teal }
+                    { id: 'all', label: isEn ? 'All' : 'الكل', count: periodSummary?.all_matched_total_students || 0, bg: t.accent },
+                    { id: 'new', label: isEn ? '🟢 New' : '🟢 جديد (New)', count: periodSummary?.all_matched_new_students || 0, bg: t.good },
+                    { id: 'renewal', label: isEn ? '🔵 Renewal' : '🔵 تجديد', count: periodSummary?.all_matched_renewal_students || 0, bg: t.teal }
                   ].map((opt) => {
                     const active = studentTypeFilter === opt.id;
                     return (
@@ -1005,17 +1183,19 @@ function App() {
                 </div>
 
                 {/* 3. Teams Dropdown + Manage Modal Trigger */}
-                <div className="flex items-center gap-1.5 mr-auto">
+                <div className={`flex items-center gap-1.5 ${isEn ? 'ml-auto' : 'mr-auto'}`}>
                   <select
                     value={activeTeamId || 'all'}
                     onChange={(e) => handleTeamDropdownChange(e.target.value)}
                     className="px-3 py-2 rounded-xl border text-xs font-extrabold focus:outline-none cursor-pointer max-w-[200px]"
                     style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
                   >
-                    <option value="all">👥 كل السيلز ({data.length})</option>
+                    <option value="all">
+                      {isEn ? `👥 All Sales (${data.length})` : `👥 كل السيلز (${data.length})`}
+                    </option>
                     {savedTeamsComparison.map((tm) => (
                       <option key={tm.id} value={tm.id}>
-                        👥 {tm.name} ({tm.membersCount}) — {Math.round(tm.totalRev).toLocaleString()} ج
+                        👥 {tm.name} ({tm.membersCount}) — {Math.round(tm.totalRev).toLocaleString()} {cur}
                       </option>
                     ))}
                   </select>
@@ -1031,7 +1211,10 @@ function App() {
                     }}
                   >
                     <Users size={14} />
-                    <span>التيمات{selectedAgentIds.length > 0 ? ` (${selectedAgentIds.length})` : ''}</span>
+                    <span>
+                      {isEn ? 'Teams' : 'التيمات'}
+                      {selectedAgentIds.length > 0 ? ` (${selectedAgentIds.length})` : ''}
+                    </span>
                   </button>
 
                   {hasAnyActiveFilter && (
@@ -1040,7 +1223,7 @@ function App() {
                       onClick={handleResetAllFilters}
                       className="p-2 rounded-xl border cursor-pointer"
                       style={{ backgroundColor: t.BerrySoft, borderColor: t.berry, color: t.berry }}
-                      title="إعادة ضبط كل الفلاتر"
+                      title={isEn ? 'Reset all filters' : 'إعادة ضبط كل الفلاتر'}
                     >
                       <RotateCcw size={14} />
                     </button>
@@ -1063,10 +1246,11 @@ function App() {
                         style={{ backgroundColor: t.goodSoft, borderColor: t.good, color: t.good }}
                       >
                         <Eye size={12} />
-                        <span>أعلى New:</span>
+                        <span>{isEn ? 'Top New:' : 'أعلى New:'}</span>
                         <span style={{ color: t.textPrimary }}>{periodSummary.top_new_agent.employeeName}</span>
                         <span className="tabular-nums">
-                          ({periodSummary.top_new_agent.count} طالب • {Math.round(periodSummary.top_new_agent.revenue).toLocaleString()} ج)
+                          ({periodSummary.top_new_agent.count} {isEn ? 'students' : 'طالب'} •{' '}
+                          {Math.round(periodSummary.top_new_agent.revenue).toLocaleString()} {cur})
                         </span>
                       </button>
                     )}
@@ -1078,10 +1262,11 @@ function App() {
                         style={{ backgroundColor: t.tealSoft, borderColor: t.teal, color: t.teal }}
                       >
                         <Eye size={12} />
-                        <span>أعلى Renewal:</span>
+                        <span>{isEn ? 'Top Renewal:' : 'أعلى Renewal:'}</span>
                         <span style={{ color: t.textPrimary }}>{periodSummary.top_renewal_agent.employeeName}</span>
                         <span className="tabular-nums">
-                          ({periodSummary.top_renewal_agent.count} طالب • {Math.round(periodSummary.top_renewal_agent.revenue).toLocaleString()} ج)
+                          ({periodSummary.top_renewal_agent.count} {isEn ? 'students' : 'طالب'} •{' '}
+                          {Math.round(periodSummary.top_renewal_agent.revenue).toLocaleString()} {cur})
                         </span>
                       </button>
                     )}
@@ -1096,7 +1281,11 @@ function App() {
                       }}
                     >
                       {studentTypeFilter === 'new'
-                        ? '🟢 التارجت محسوب على طلاب New فقط'
+                        ? isEn
+                          ? '🟢 Target filtered to New students only'
+                          : '🟢 التارجت محسوب على طلاب New فقط'
+                        : isEn
+                        ? '🔵 Target filtered to Renewal students only'
                         : '🔵 التارجت محسوب على طلاب التجديد (Renewal) فقط'}
                     </span>
                   )}
@@ -1134,10 +1323,12 @@ function App() {
                 </div>
                 <div className="space-y-1">
                   <h2 className="text-xl font-black" style={{ color: t.textPrimary }}>
-                    جاهز تبدأ شغل؟ ارفع شيتاتك في خطوة واحدة
+                    {isEn ? 'Ready to start? Upload your sheets in one click' : 'جاهز تبدأ شغل؟ ارفع شيتاتك في خطوة واحدة'}
                   </h2>
                   <p className="text-sm font-medium max-w-md mx-auto" style={{ color: t.textSecondary }}>
-                    ارفع شيت الليدز (CRM Leads) وشيت الاشتراكات (Subscriptions.xlsx — شيت orders) عشان السيستم يحسب التارجت، الـ New vs Renewal، وتحليل الباقات تلقائياً.
+                    {isEn
+                      ? 'Upload your CRM Leads sheet and Subscriptions.xlsx (orders sheet) to automatically compute Targets, New vs Renewal, and Product Intelligence.'
+                      : 'ارفع شيت الليدز (CRM Leads) وشيت الاشتراكات (Subscriptions.xlsx — شيت orders) عشان السيستم يحسب التارجت، الـ New vs Renewal، وتحليل الباقات تلقائياً.'}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -1147,7 +1338,7 @@ function App() {
                     style={{ backgroundColor: t.accent, color: '#FDFBF7' }}
                   >
                     <Upload size={18} />
-                    <span>رفع شيت الليدز والاشتراكات</span>
+                    <span>{isEn ? 'Upload Leads & Subscriptions' : 'رفع شيت الليدز والاشتراكات'}</span>
                   </button>
                   <button
                     onClick={() => setShowSupabaseModal(true)}
@@ -1155,7 +1346,7 @@ function App() {
                     style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
                   >
                     <Cloud size={18} style={{ color: t.good }} />
-                    <span>ربط داتابيز Supabase</span>
+                    <span>{isEn ? 'Connect Supabase DB' : 'ربط داتابيز Supabase'}</span>
                   </button>
                 </div>
               </section>
@@ -1171,14 +1362,22 @@ function App() {
                     className="p-5 rounded-2xl border flex flex-col justify-between transition-all"
                     style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
                     {...tipProps(
-                      'إجمالي التارجت والنقاط',
-                      'إجمالي الإيراد المطابق لفريق السيلز (بعد تطبيق فلتر الفترة ونوع الطالب والتيم) والنقاط المكافئة له.',
-                      'النقاط = إجمالي الإيراد ÷ 250'
+                      isEn ? 'Total Target Revenue & Points' : 'إجمالي التارجت والنقاط',
+                      isEn
+                        ? 'Total revenue matched to sales reps (after active date, student type, and team filters) plus equivalent points.'
+                        : 'إجمالي الإيراد المطابق لفريق السيلز (بعد تطبيق فلتر الفترة ونوع الطالب والتيم) والنقاط المكافئة له.',
+                      isEn ? 'Points = Total Revenue ÷ 250' : 'النقاط = إجمالي الإيراد ÷ 250'
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold" style={{ color: t.textSecondary }}>
-                        {isTeamMode ? `تارجت ${newTeamName || 'المحددين'} (${selectedRows.length})` : 'إجمالي تارجت المبيعات'}
+                        {isTeamMode
+                          ? isEn
+                            ? `${newTeamName || 'Selected'} Target (${selectedRows.length})`
+                            : `تارجت ${newTeamName || 'المحددين'} (${selectedRows.length})`
+                          : isEn
+                          ? 'Total Target Revenue'
+                          : 'إجمالي تارجت المبيعات'}
                       </span>
                       <span className="p-2 rounded-xl" style={{ backgroundColor: t.goodSoft, color: t.good }}>
                         <DollarSign size={17} />
@@ -1187,13 +1386,15 @@ function App() {
                     <div className="mt-3 flex items-baseline justify-between gap-2">
                       <div className="text-2xl md:text-3xl font-black tabular-nums tracking-tight" style={{ color: t.textPrimary }}>
                         {Math.round(dispTotalRev).toLocaleString()}
-                        <span className="text-xs font-bold mr-1" style={{ color: t.textMuted }}>ج</span>
+                        <span className={`text-xs font-bold ${isEn ? 'ml-1' : 'mr-1'}`} style={{ color: t.textMuted }}>
+                          {cur}
+                        </span>
                       </div>
                       <span
                         className="px-2.5 py-1 rounded-lg text-xs font-extrabold tabular-nums"
                         style={{ backgroundColor: t.amberSoft, color: t.amber }}
                       >
-                        {dispPoints.toLocaleString()} نقطة
+                        {dispPoints.toLocaleString()} {isEn ? 'pts' : 'نقطة'}
                       </span>
                     </div>
                     <div
@@ -1202,16 +1403,25 @@ function App() {
                     >
                       {isTeamMode ? (
                         <>
-                          <span>إجمالي كل السيلز: {Math.round(totalRevenue).toLocaleString()} ج</span>
+                          <span>
+                            {isEn ? 'All sales:' : 'إجمالي كل السيلز:'} {Math.round(totalRevenue).toLocaleString()} {cur}
+                          </span>
                           <span style={{ color: t.good }}>
-                            حصة التيم: {totalRevenue > 0 ? `${Math.round((dispTotalRev / totalRevenue) * 100)}%` : '0%'}
+                            {isEn ? 'Share:' : 'حصة التيم:'}{' '}
+                            {totalRevenue > 0 ? `${Math.round((dispTotalRev / totalRevenue) * 100)}%` : '0%'}
                           </span>
                         </>
                       ) : (
                         <>
-                          <span>إجمالي البايمنت: {Math.round(periodSummary?.total_raw_revenue || 0).toLocaleString()} ج</span>
+                          <span>
+                            {isEn ? 'Total sheet:' : 'إجمالي البايمنت:'}{' '}
+                            {Math.round(periodSummary?.total_raw_revenue || 0).toLocaleString()} {cur}
+                          </span>
                           <span style={{ color: t.good }}>
-                            مطابق: {periodSummary?.total_raw_revenue ? `${Math.round((totalRevenue / periodSummary.total_raw_revenue) * 100)}%` : '0%'}
+                            {isEn ? 'Matched:' : 'مطابق:'}{' '}
+                            {periodSummary?.total_raw_revenue
+                              ? `${Math.round((totalRevenue / periodSummary.total_raw_revenue) * 100)}%`
+                              : '0%'}
                           </span>
                         </>
                       )}
@@ -1223,14 +1433,16 @@ function App() {
                     className="p-5 rounded-2xl border flex flex-col justify-between transition-all"
                     style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
                     {...tipProps(
-                      'الاشتراكات وتوزيع القنوات',
-                      'إجمالي عدد الاشتراكات المطابقة موزعة بين فوري وفودافون كاش (شامل ربط الـ 3 مراحل).',
-                      'Direct Student Phone ➔ Payment Phone ➔ Unique Parent Phone'
+                      isEn ? 'Subscriptions & Channels' : 'الاشتراكات وتوزيع القنوات',
+                      isEn
+                        ? 'Total matched subscriptions split between Fawry and Vodafone Cash (across all 3 waterfall matching tiers).'
+                        : 'إجمالي عدد الاشتراكات المطابقة موزعة بين فوري وفودافون كاش (شامل ربط الـ 3 مراحل).',
+                      'Direct Student Phone → Payment Phone → Unique Parent Phone'
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold" style={{ color: t.textSecondary }}>
-                        الاشتراكات (فوري / فودافون)
+                        {isEn ? 'Subscriptions (Fawry / Voda)' : 'الاشتراكات (فوري / فودافون)'}
                       </span>
                       <span className="p-2 rounded-xl" style={{ backgroundColor: t.amberSoft, color: t.amber }}>
                         <TrendingUp size={17} />
@@ -1239,10 +1451,16 @@ function App() {
                     <div className="mt-3 flex items-baseline justify-between gap-2">
                       <div className="text-2xl md:text-3xl font-black tabular-nums tracking-tight" style={{ color: t.textPrimary }}>
                         {dispTotalOrd.toLocaleString()}
-                        <span className="text-xs font-bold mr-1" style={{ color: t.textMuted }}>اشتراك</span>
+                        <span className={`text-xs font-bold ${isEn ? 'ml-1' : 'mr-1'}`} style={{ color: t.textMuted }}>
+                          {isEn ? 'orders' : 'اشتراك'}
+                        </span>
                       </div>
                       <span className="text-[11px] font-bold tabular-nums" style={{ color: t.textMuted }}>
-                        {isTeamMode ? `CR: ${teamStats.convRate}%` : `من ${(periodSummary?.total_raw_orders || 0).toLocaleString()}`}
+                        {isTeamMode
+                          ? `CR: ${teamStats.convRate}%`
+                          : isEn
+                          ? `of ${(periodSummary?.total_raw_orders || 0).toLocaleString()}`
+                          : `من ${(periodSummary?.total_raw_orders || 0).toLocaleString()}`}
                       </span>
                     </div>
                     <div className="mt-3 space-y-1.5">
@@ -1251,8 +1469,12 @@ function App() {
                         <div style={{ width: `${100 - fawryOrdPct}%`, backgroundColor: t.teal }} />
                       </div>
                       <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
-                        <span style={{ color: t.amber }}>فوري: {dispFawryOrd} ({Math.round(dispFawryRev).toLocaleString()} ج)</span>
-                        <span style={{ color: t.teal }}>فودافون: {dispVodaOrd} ({Math.round(dispVodaRev).toLocaleString()} ج)</span>
+                        <span style={{ color: t.amber }}>
+                          {isEn ? 'Fawry:' : 'فوري:'} {dispFawryOrd} ({Math.round(dispFawryRev).toLocaleString()} {cur})
+                        </span>
+                        <span style={{ color: t.teal }}>
+                          {isEn ? 'Voda:' : 'فودافون:'} {dispVodaOrd} ({Math.round(dispVodaRev).toLocaleString()} {cur})
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -1262,53 +1484,61 @@ function App() {
                     className="p-5 rounded-2xl border flex flex-col justify-between transition-all"
                     style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
                     {...tipProps(
-                      'توزيع الطلاب: جديد (New) مقابل تجديد (Renewal)',
-                      'اضغط على New أو Renewal لتصفية التارجت بالكامل على هذا النوع فوراً.',
-                      'جديد = أول اشتراك له في الفترة • تجديد = اشترك قبل بداية الفترة'
+                      isEn ? 'Students: New vs Renewal' : 'توزيع الطلاب: جديد (New) مقابل تجديد (Renewal)',
+                      isEn
+                        ? 'Click New or Renewal to immediately filter the entire Target dashboard to that student segment.'
+                        : 'اضغط على New أو Renewal لتصفية التارجت بالكامل على هذا النوع فوراً.',
+                      isEn
+                        ? 'New = first payment inside period • Renewal = paid prior to period start'
+                        : 'جديد = أول اشتراك له في الفترة • تجديد = اشترك قبل بداية الفترة'
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold" style={{ color: t.textSecondary }}>
-                        الطلاب: جديد (New) vs تجديد
+                        {isEn ? 'Students: New vs Renewal' : 'الطلاب: جديد (New) vs تجديد'}
                       </span>
                       <span className="text-[11px] font-extrabold tabular-nums" style={{ color: t.textMuted }}>
-                        {dispStuDenom.toLocaleString()} طالب
+                        {dispStuDenom.toLocaleString()} {isEn ? 'students' : 'طالب'}
                       </span>
                     </div>
                     <div className="mt-2.5 grid grid-cols-2 gap-2">
                       <button
                         type="button"
                         onClick={() => setStudentTypeFilter((prev) => (prev === 'new' ? 'all' : 'new'))}
-                        className="p-2 rounded-xl border text-right cursor-pointer transition-all"
+                        className={`p-2 rounded-xl border ${isEn ? 'text-left' : 'text-right'} cursor-pointer transition-all`}
                         style={{
                           backgroundColor: studentTypeFilter === 'new' ? t.goodSoft : t.altRowBg,
                           borderColor: studentTypeFilter === 'new' ? t.good : t.cardBorder
                         }}
                       >
-                        <div className="text-[10px] font-extrabold" style={{ color: t.good }}>🟢 جديد ({dispNewPct}%)</div>
+                        <div className="text-[10px] font-extrabold" style={{ color: t.good }}>
+                          🟢 {isEn ? 'New' : 'جديد'} ({dispNewPct}%)
+                        </div>
                         <div className="text-lg font-black tabular-nums leading-tight" style={{ color: t.textPrimary }}>
                           {dispNewStu.toLocaleString()}
                         </div>
                         <div className="text-[10px] font-bold tabular-nums" style={{ color: t.textMuted }}>
-                          {Math.round(dispNewRev).toLocaleString()} ج
+                          {Math.round(dispNewRev).toLocaleString()} {cur}
                         </div>
                       </button>
 
                       <button
                         type="button"
                         onClick={() => setStudentTypeFilter((prev) => (prev === 'renewal' ? 'all' : 'renewal'))}
-                        className="p-2 rounded-xl border text-right cursor-pointer transition-all"
+                        className={`p-2 rounded-xl border ${isEn ? 'text-left' : 'text-right'} cursor-pointer transition-all`}
                         style={{
                           backgroundColor: studentTypeFilter === 'renewal' ? t.tealSoft : t.altRowBg,
                           borderColor: studentTypeFilter === 'renewal' ? t.teal : t.cardBorder
                         }}
                       >
-                        <div className="text-[10px] font-extrabold" style={{ color: t.teal }}>🔵 تجديد ({dispRenPct}%)</div>
+                        <div className="text-[10px] font-extrabold" style={{ color: t.teal }}>
+                          🔵 {isEn ? 'Renewal' : 'تجديد'} ({dispRenPct}%)
+                        </div>
                         <div className="text-lg font-black tabular-nums leading-tight" style={{ color: t.textPrimary }}>
                           {dispRenStu.toLocaleString()}
                         </div>
                         <div className="text-[10px] font-bold tabular-nums" style={{ color: t.textMuted }}>
-                          {Math.round(dispRenRev).toLocaleString()} ج
+                          {Math.round(dispRenRev).toLocaleString()} {cur}
                         </div>
                       </button>
                     </div>
@@ -1323,14 +1553,17 @@ function App() {
                     className="p-5 rounded-2xl border flex flex-col justify-between transition-all"
                     style={{ backgroundColor: t.cardBg, borderColor: t.accent, boxShadow: t.shadow }}
                     {...tipProps(
-                      'الأعلى أداءً في الفترة',
-                      'أعلى موظف سيلز تحقيقاً للإيراد بناءً على الفلاتر المفعّلة حالياً. اضغط على زر العين لفحص تفاصيله.',
+                      isEn ? 'Top Performer (Period)' : 'الأعلى أداءً في الفترة',
+                      isEn
+                        ? 'Highest-revenue sales rep under the currently active filters. Click Inspect to open Magic Eye.'
+                        : 'أعلى موظف سيلز تحقيقاً للإيراد بناءً على الفلاتر المفعّلة حالياً. اضغط على زر العين لفحص تفاصيله.',
                       ''
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-extrabold" style={{ color: t.accent }}>
-                        🏆 الأعلى أداءً {isTeamMode ? '(في التيم)' : '(في الفترة)'}
+                        🏆 {isEn ? 'Top Performer' : 'الأعلى أداءً'}{' '}
+                        {isTeamMode ? (isEn ? '(Team)' : '(في التيم)') : isEn ? '(Period)' : '(في الفترة)'}
                       </span>
                       {dispTopAgent?.employeeId && (
                         <button
@@ -1339,7 +1572,7 @@ function App() {
                           style={{ backgroundColor: t.accentSoft, color: t.accent }}
                         >
                           <Eye size={13} />
-                          <span>فحص</span>
+                          <span>{isEn ? 'Inspect' : 'فحص'}</span>
                         </button>
                       )}
                     </div>
@@ -1348,9 +1581,9 @@ function App() {
                         {dispTopAgent?.employeeName || '-'}
                       </div>
                       <div className="text-xs font-extrabold tabular-nums mt-0.5" style={{ color: t.good }}>
-                        {Math.round(dispTopAgent?.Total_Revenue || 0).toLocaleString()} ج{' '}
+                        {Math.round(dispTopAgent?.Total_Revenue || 0).toLocaleString()} {cur}{' '}
                         <span className="text-[11px] font-bold" style={{ color: t.textMuted }}>
-                          ({dispTopAgent?.Points || 0} نقطة)
+                          ({dispTopAgent?.Points || 0} {isEn ? 'pts' : 'نقطة'})
                         </span>
                       </div>
                     </div>
@@ -1359,8 +1592,12 @@ function App() {
                       style={{ borderColor: t.cardBorder, color: t.textSecondary }}
                     >
                       <span className="flex items-center gap-2">
-                        <span style={{ color: t.good }}>🟢 {dispTopAgent?.New_Students || 0} جديد</span>
-                        <span style={{ color: t.teal }}>🔵 {dispTopAgent?.Renewal_Students || 0} تجديد</span>
+                        <span style={{ color: t.good }}>
+                          🟢 {dispTopAgent?.New_Students || 0} {isEn ? 'New' : 'جديد'}
+                        </span>
+                        <span style={{ color: t.teal }}>
+                          🔵 {dispTopAgent?.Renewal_Students || 0} {isEn ? 'Ren' : 'تجديد'}
+                        </span>
                       </span>
                       <span style={{ color: t.accent }}>CR: {dispTopAgent?.Conversion_Rate || 0}%</span>
                     </div>
@@ -1375,16 +1612,18 @@ function App() {
                   >
                     <div className="flex flex-wrap items-center gap-3 text-xs font-extrabold">
                       <span style={{ color: t.accent }}>
-                        👥 {newTeamName || 'مجموعة محددة'} ({selectedRows.length} سيلز):
+                        👥 {newTeamName || (isEn ? 'Selected Group' : 'مجموعة محددة')} ({selectedRows.length}{' '}
+                        {isEn ? 'reps' : 'سيلز'}):
                       </span>
                       <span className="tabular-nums" style={{ color: t.good }}>
-                        {Math.round(teamStats.totalRev).toLocaleString()} ج
+                        {Math.round(teamStats.totalRev).toLocaleString()} {cur}
                       </span>
                       <span className="tabular-nums" style={{ color: t.amber }}>
-                        {teamStats.points} نقطة
+                        {teamStats.points} {isEn ? 'pts' : 'نقطة'}
                       </span>
                       <span className="tabular-nums" style={{ color: t.textSecondary }}>
-                        🟢 {teamStats.newStudents} New ({teamStats.newPct}%) • 🔵 {teamStats.renewalStudents} Ren ({teamStats.renewalPct}%)
+                        🟢 {teamStats.newStudents} New ({teamStats.newPct}%) • 🔵 {teamStats.renewalStudents} Ren (
+                        {teamStats.renewalPct}%)
                       </span>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -1397,14 +1636,20 @@ function App() {
                           color: filterTableByTeam ? '#FDFBF7' : t.accent
                         }}
                       >
-                        {filterTableByTeam ? `إظهار الكل (${data.length})` : `عرض الـ ${selectedRows.length} فقط`}
+                        {filterTableByTeam
+                          ? isEn
+                            ? `Show All (${data.length})`
+                            : `إظهار الكل (${data.length})`
+                          : isEn
+                          ? `Show Selected (${selectedRows.length})`
+                          : `عرض الـ ${selectedRows.length} فقط`}
                       </button>
                       <button
                         onClick={() => setShowTeamsModal(true)}
                         className="px-3 py-1.5 rounded-xl text-xs font-extrabold cursor-pointer"
                         style={{ backgroundColor: t.good, color: '#FDFBF7' }}
                       >
-                        حفظ / تعديل التيم
+                        {isEn ? 'Save / Edit Team' : 'حفظ / تعديل التيم'}
                       </button>
                       <button
                         onClick={() =>
@@ -1418,7 +1663,7 @@ function App() {
                         style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.textPrimary }}
                       >
                         <Download size={13} />
-                        <span>Excel التيم</span>
+                        <span>{isEn ? 'Team Excel' : 'Excel التيم'}</span>
                       </button>
                       <button
                         onClick={() => {
@@ -1430,13 +1675,13 @@ function App() {
                         className="px-2.5 py-1.5 rounded-xl text-xs font-bold cursor-pointer"
                         style={{ color: t.berry }}
                       >
-                        إلغاء
+                        {isEn ? 'Clear' : 'إلغاء'}
                       </button>
                     </div>
                   </section>
                 )}
 
-                {/* Main Sales Performance Leaderboard Table (Immediately Visible!) */}
+                {/* Main Sales Performance Leaderboard Table */}
                 <section
                   className="rounded-3xl border overflow-hidden"
                   style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
@@ -1445,13 +1690,15 @@ function App() {
                   <div className="p-4 md:px-5 border-b flex flex-wrap items-center justify-between gap-3" style={{ borderColor: t.cardBorder }}>
                     <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-base font-black" style={{ color: t.textPrimary }}>
-                        ترتيب موظفي السيلز ({tableRowsToRender.length})
+                        {isEn
+                          ? `Sales Reps Leaderboard (${tableRowsToRender.length})`
+                          : `ترتيب موظفي السيلز (${tableRowsToRender.length})`}
                       </h2>
                       <div className="flex flex-wrap items-center gap-1">
                         {[
-                          { id: 'revenue', label: '💰 التارجت', bg: t.accent },
-                          { id: 'new_students', label: '🟢 الأكثر New', bg: t.good },
-                          { id: 'renewal_students', label: '🔵 الأكثر Renewal', bg: t.teal }
+                          { id: 'revenue', label: isEn ? '💰 Target' : '💰 التارجت', bg: t.accent },
+                          { id: 'new_students', label: isEn ? '🟢 Most New' : '🟢 الأكثر New', bg: t.good },
+                          { id: 'renewal_students', label: isEn ? '🔵 Most Renewal' : '🔵 الأكثر Renewal', bg: t.teal }
                         ].map((s) => {
                           const active = tableSortBy === s.id;
                           return (
@@ -1474,13 +1721,17 @@ function App() {
 
                     <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
                       <div className="relative flex-1 md:w-60">
-                        <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2" style={{ color: t.textMuted }} />
+                        <Search
+                          size={15}
+                          className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
+                          style={{ color: t.textMuted }}
+                        />
                         <input
                           type="text"
-                          placeholder="ابحث باسم السيلز أو الكود..."
+                          placeholder={isEn ? 'Search by name or ID...' : 'ابحث باسم السيلز أو الكود...'}
                           value={searchQuery}
                           onChange={(e) => setSearchQuery(e.target.value)}
-                          className="w-full pr-9 pl-3 py-2 rounded-xl border text-xs font-semibold focus:outline-none"
+                          className={`w-full ${isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'} py-2 rounded-xl border text-xs font-semibold focus:outline-none`}
                           style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
                         />
                       </div>
@@ -1495,7 +1746,7 @@ function App() {
                         }}
                       >
                         <BarChart3 size={14} />
-                        <span>الرسم البياني</span>
+                        <span>{isEn ? 'Chart' : 'الرسم البياني'}</span>
                       </button>
 
                       <button
@@ -1509,31 +1760,33 @@ function App() {
                     </div>
                   </div>
 
-                  {/* Clean, Airy RTL Table */}
+                  {/* Clean Table */}
                   <div className="overflow-x-auto max-h-[580px]">
-                    <table className="w-full text-right border-collapse">
+                    <table className={`w-full ${tableAlign} border-collapse`}>
                       <thead
                         className="text-xs sticky top-0 z-10"
                         style={{ backgroundColor: t.tableHeaderBg, color: t.tableHeaderText }}
                       >
                         <tr>
-                          <th className="py-3.5 px-3 text-center w-10">تيم</th>
+                          <th className="py-3.5 px-3 text-center w-10">{isEn ? 'Team' : 'تيم'}</th>
                           <th className="py-3.5 px-3 w-12">#</th>
-                          <th className="py-3.5 px-4">موظف السيلز</th>
-                          <th className="py-3.5 px-3">الليدز</th>
+                          <th className="py-3.5 px-4">{isEn ? 'Sales Rep' : 'موظف السيلز'}</th>
+                          <th className="py-3.5 px-3">{isEn ? 'Leads' : 'الليدز'}</th>
                           <th
                             className="py-3.5 px-4 min-w-[205px] cursor-pointer select-none"
                             onClick={() =>
                               setTableSortBy((prev) => (prev === 'new_students' ? 'renewal_students' : 'new_students'))
                             }
                             {...tipProps(
-                              'توزيع New vs Renewal لكل سيلز',
-                              'عدد ونسبة الطلاب الجدد (أخضر) مقابل طلاب التجديد (أزرق). اضغط للترتيب.',
-                              'النسبة = طلاب النوع ÷ إجمالي طلاب السيلز'
+                              isEn ? 'New vs Renewal Breakdown' : 'توزيع New vs Renewal لكل سيلز',
+                              isEn
+                                ? 'Count & share of New students (green) vs Renewal students (blue). Click to toggle sort.'
+                                : 'عدد ونسبة الطلاب الجدد (أخضر) مقابل طلاب التجديد (أزرق). اضغط للترتيب.',
+                              isEn ? 'Share = Segment Students ÷ Total Students' : 'النسبة = طلاب النوع ÷ إجمالي طلاب السيلز'
                             )}
                           >
                             <span className="inline-flex items-center gap-1">
-                              New vs Renewal (الطلاب)
+                              {isEn ? 'New vs Renewal (Students)' : 'New vs Renewal (الطلاب)'}
                               <ArrowUpDown size={12} className="opacity-70" />
                             </span>
                           </th>
@@ -1542,7 +1795,7 @@ function App() {
                             onClick={() => setTableSortBy('orders')}
                           >
                             <span className="inline-flex items-center gap-1">
-                              الأوردرات
+                              {isEn ? 'Orders' : 'الأوردرات'}
                               <ArrowUpDown size={12} className="opacity-70" />
                             </span>
                           </th>
@@ -1551,7 +1804,7 @@ function App() {
                             onClick={() => setTableSortBy('revenue')}
                           >
                             <span className="inline-flex items-center gap-1">
-                              الإيراد (التارجت)
+                              {isEn ? 'Revenue (Target)' : 'الإيراد (التارجت)'}
                               <ArrowUpDown size={12} className="opacity-70" />
                             </span>
                           </th>
@@ -1560,7 +1813,7 @@ function App() {
                             onClick={() => setTableSortBy('points')}
                           >
                             <span className="inline-flex items-center gap-1">
-                              النقاط
+                              {isEn ? 'Points' : 'النقاط'}
                               <ArrowUpDown size={12} className="opacity-70" />
                             </span>
                           </th>
@@ -1569,7 +1822,7 @@ function App() {
                             onClick={() => setTableSortBy('conv')}
                           >
                             <span className="inline-flex items-center gap-1">
-                              التحويل
+                              {isEn ? 'CR %' : 'التحويل'}
                               <ArrowUpDown size={12} className="opacity-70" />
                             </span>
                           </th>
@@ -1622,7 +1875,11 @@ function App() {
                                   </div>
                                   <button
                                     onClick={(e) => handleInspectAgent(row.employeeId, e)}
-                                    title="اضغط لعرض تحليل السيلز الكامل (New vs Renewal + الباقات + الطلاب)"
+                                    title={
+                                      isEn
+                                        ? 'Open Magic Eye Inspector (New vs Renewal, bundles & students)'
+                                        : 'اضغط لعرض تحليل السيلز الكامل (New vs Renewal + الباقات + الطلاب)'
+                                    }
                                     className="px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0 transition-transform hover:scale-105"
                                     style={{
                                       backgroundColor: t.accentSoft,
@@ -1631,7 +1888,7 @@ function App() {
                                     }}
                                   >
                                     <Eye size={13} />
-                                    <span>فحص</span>
+                                    <span>{isEn ? 'Inspect' : 'فحص'}</span>
                                   </button>
                                 </div>
                               </td>
@@ -1649,8 +1906,8 @@ function App() {
                                     <div style={{ width: `${renPct}%`, backgroundColor: t.teal }} />
                                   </div>
                                   <div className="flex items-center justify-between text-[10px] font-semibold tabular-nums" style={{ color: t.textMuted }}>
-                                    <span>{Math.round(row.New_Revenue || 0).toLocaleString()} ج</span>
-                                    <span>{Math.round(row.Renewal_Revenue || 0).toLocaleString()} ج</span>
+                                    <span>{Math.round(row.New_Revenue || 0).toLocaleString()} {cur}</span>
+                                    <span>{Math.round(row.Renewal_Revenue || 0).toLocaleString()} {cur}</span>
                                   </div>
                                 </div>
                               </td>
@@ -1660,18 +1917,23 @@ function App() {
                                   {row.Total_Orders.toLocaleString()}
                                 </div>
                                 <div className="text-[10px] font-semibold tabular-nums whitespace-nowrap" style={{ color: t.textMuted }}>
-                                  <span style={{ color: t.amber }}>فوري {row.Fawry_Orders}</span> •{' '}
-                                  <span style={{ color: t.teal }}>فودافون {row.Vodafone_Orders}</span>
+                                  <span style={{ color: t.amber }}>
+                                    {isEn ? 'Fawry' : 'فوري'} {row.Fawry_Orders}
+                                  </span>{' '}
+                                  •{' '}
+                                  <span style={{ color: t.teal }}>
+                                    {isEn ? 'Voda' : 'فودافون'} {row.Vodafone_Orders}
+                                  </span>
                                 </div>
                               </td>
 
                               <td className="py-3 px-4">
                                 <div className="font-black text-base tabular-nums whitespace-nowrap" style={{ color: t.good }}>
-                                  {Math.round(row.Total_Revenue).toLocaleString()} ج
+                                  {Math.round(row.Total_Revenue).toLocaleString()} {cur}
                                 </div>
                                 {rescuedOrd > 0 && (
                                   <div className="text-[10px] font-bold" style={{ color: t.accent }}>
-                                    +{rescuedOrd} عبر Pay/Parent
+                                    +{rescuedOrd} {isEn ? 'via Pay/Parent' : 'عبر Pay/Parent'}
                                   </div>
                                 )}
                               </td>
@@ -1704,7 +1966,9 @@ function App() {
                             <td className="py-3.5 px-3 text-center text-xs" style={{ color: t.accent }}>TOTAL</td>
                             <td className="py-3.5 px-3">-</td>
                             <td className="py-3.5 px-4 text-sm">
-                              إجمالي {newTeamName || 'المحددين'} ({teamStats.agentsCount} سيلز)
+                              {isEn
+                                ? `Total ${newTeamName || 'Selected'} (${teamStats.agentsCount} reps)`
+                                : `إجمالي ${newTeamName || 'المحددين'} (${teamStats.agentsCount} سيلز)`}
                             </td>
                             <td className="py-3.5 px-3 tabular-nums">{teamStats.leads.toLocaleString()}</td>
                             <td className="py-3.5 px-4 text-xs tabular-nums">
@@ -1714,7 +1978,7 @@ function App() {
                             </td>
                             <td className="py-3.5 px-3 tabular-nums">{teamStats.totalOrders.toLocaleString()}</td>
                             <td className="py-3.5 px-4 tabular-nums" style={{ color: t.good }}>
-                              {Math.round(teamStats.totalRev).toLocaleString()} ج
+                              {Math.round(teamStats.totalRev).toLocaleString()} {cur}
                             </td>
                             <td className="py-3.5 px-3 tabular-nums" style={{ color: t.amber }}>
                               {teamStats.points}
@@ -1739,11 +2003,21 @@ function App() {
                       <div>
                         <h3 className="text-base font-black" style={{ color: t.textPrimary }}>
                           {chartViewMode === 'student_type'
-                            ? 'مقارنة إيراد الطلاب الجدد (New) مقابل التجديد (Renewal)'
+                            ? isEn
+                              ? 'New vs Renewal Revenue by Sales Rep'
+                              : 'مقارنة إيراد الطلاب الجدد (New) مقابل التجديد (Renewal)'
+                            : isEn
+                            ? 'Fawry vs Vodafone Cash Revenue by Sales Rep'
                             : 'مقارنة إيراد فوري مقابل فودافون كاش'}
                         </h3>
                         <p className="text-xs" style={{ color: t.textMuted }}>
-                          {isTeamMode ? `${selectedRows.length} موظف محدد` : 'أعلى 20 موظف سيلز حسب الترتيب الحالي'}
+                          {isTeamMode
+                            ? isEn
+                              ? `${selectedRows.length} selected sales reps`
+                              : `${selectedRows.length} موظف محدد`
+                            : isEn
+                            ? 'Top 20 sales reps based on current sort'
+                            : 'أعلى 20 موظف سيلز حسب الترتيب الحالي'}
                         </p>
                       </div>
 
@@ -1768,7 +2042,7 @@ function App() {
                             color: chartViewMode === 'channel' ? '#FDFBF7' : t.textSecondary
                           }}
                         >
-                          فوري vs فودافون
+                          {isEn ? 'Fawry vs Vodafone' : 'فوري vs فودافون'}
                         </button>
                       </div>
                     </div>
@@ -1802,13 +2076,37 @@ function App() {
                           <Legend wrapperStyle={{ paddingTop: '8px', fontSize: '12px' }} />
                           {chartViewMode === 'student_type' ? (
                             <>
-                              <Bar dataKey="New_Revenue" stackId="a" name="إيراد جديد (New)" fill={t.good} radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="Renewal_Revenue" stackId="a" name="إيراد تجديد (Renewal)" fill={t.teal} radius={[6, 6, 0, 0]} />
+                              <Bar
+                                dataKey="New_Revenue"
+                                stackId="a"
+                                name={isEn ? 'New Revenue' : 'إيراد جديد (New)'}
+                                fill={t.good}
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="Renewal_Revenue"
+                                stackId="a"
+                                name={isEn ? 'Renewal Revenue' : 'إيراد تجديد (Renewal)'}
+                                fill={t.teal}
+                                radius={[6, 6, 0, 0]}
+                              />
                             </>
                           ) : (
                             <>
-                              <Bar dataKey="Fawry_Revenue" stackId="a" name="فوري" fill={t.amber} radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="Vodafone_Revenue" stackId="a" name="فودافون كاش" fill={t.accent} radius={[6, 6, 0, 0]} />
+                              <Bar
+                                dataKey="Fawry_Revenue"
+                                stackId="a"
+                                name={isEn ? 'Fawry' : 'فوري'}
+                                fill={t.amber}
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="Vodafone_Revenue"
+                                stackId="a"
+                                name={isEn ? 'Vodafone Cash' : 'فودافون كاش'}
+                                fill={t.accent}
+                                radius={[6, 6, 0, 0]}
+                              />
                             </>
                           )}
                         </BarChart>
@@ -1825,7 +2123,9 @@ function App() {
       {/* Floating Hover Tooltip Card */}
       {hoverInfo && tooltipsEnabled && (
         <div
-          className="fixed z-50 pointer-events-none w-[310px] p-3.5 rounded-2xl border shadow-xl text-right"
+          className={`fixed z-50 pointer-events-none w-[310px] p-3.5 rounded-2xl border shadow-xl ${
+            isEn ? 'text-left' : 'text-right'
+          }`}
           style={{
             left: `${hoverInfo.x}px`,
             top: `${hoverInfo.y}px`,
@@ -1834,7 +2134,7 @@ function App() {
             borderColor: t.accent,
             color: t.textPrimary
           }}
-          dir="rtl"
+          dir={dir}
         >
           <div className="text-xs font-black mb-1" style={{ color: t.accent }}>
             {hoverInfo.title}
@@ -1856,9 +2156,10 @@ function App() {
       {/* Modals */}
       {inspectedAgent && (
         <AgentInspectorModal
-          key={`${inspectedAgent.employeeId}_${studentTypeFilter}`}
+          key={`${inspectedAgent.employeeId}_${studentTypeFilter}_${lang}`}
           inspectedAgent={inspectedAgent}
           t={t}
+          lang={lang}
           startDate={startDate}
           endDate={endDate}
           initialStudentTypeFilter={studentTypeFilter}
@@ -1871,6 +2172,7 @@ function App() {
         open={showUploadModal}
         onClose={() => setShowUploadModal(false)}
         t={t}
+        lang={lang}
         dbSummary={dbSummary}
         files={files}
         paymentMode={paymentMode}
@@ -1888,6 +2190,7 @@ function App() {
         open={showTeamsModal}
         onClose={() => setShowTeamsModal(false)}
         t={t}
+        lang={lang}
         data={data}
         globalRankMap={globalRankMap}
         savedTeamsComparison={savedTeamsComparison}
@@ -1914,6 +2217,7 @@ function App() {
         open={showSupabaseModal}
         onClose={() => setShowSupabaseModal(false)}
         t={t}
+        lang={lang}
         cloudDb={cloudDbState}
         onConnected={() => fetchPerformance(startDate, endDate, true)}
       />

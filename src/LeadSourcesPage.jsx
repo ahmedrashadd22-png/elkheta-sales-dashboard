@@ -17,8 +17,11 @@ import {
   HelpCircle
 } from 'lucide-react';
 import { computeLeadSourcesAnalytics } from './cloudEngine';
+import { formatCycleLabel } from './i18n';
 
-export default function LeadSourcesPage({ cloudDb, t }) {
+export default function LeadSourcesPage({ cloudDb, t, lang = 'ar' }) {
+  const isEn = lang === 'en';
+  const cur = isEn ? 'EGP' : 'ج';
   // Default dynamically to the latest available Business Cycle (21st -> 20th)
   const [startDate, setStartDate] = useState('2026-11-21');
   const [endDate, setEndDate] = useState('2026-12-20');
@@ -334,7 +337,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
   };
 
   return (
-    <div className="space-y-5" dir="rtl">
+    <div className="space-y-5" dir={isEn ? 'ltr' : 'rtl'}>
       {/* Floating Hover Explanation Tooltip */}
       {tooltipsEnabled && hoverInfo && (
         <div
@@ -346,10 +349,10 @@ export default function LeadSourcesPage({ cloudDb, t }) {
             width: '340px',
             maxWidth: '92vw'
           }}
-          dir="rtl"
+          dir={isEn ? 'ltr' : 'rtl'}
         >
           <div
-            className="p-4 rounded-2xl border-2 shadow-2xl space-y-2 text-right"
+            className={`p-4 rounded-2xl border-2 shadow-2xl space-y-2 ${isEn ? 'text-left' : 'text-right'}`}
             style={{
               backgroundColor: t.cardBg,
               borderColor: t.accent,
@@ -371,12 +374,12 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                 className="p-2 rounded-xl text-[11px] font-bold border"
                 style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.good }}
               >
-                📐 المعادلة: {hoverInfo.formula}
+                📐 {isEn ? 'Formula:' : 'المعادلة:'} {hoverInfo.formula}
               </div>
             )}
             {hoverInfo.example && (
               <div className="text-[11px] font-semibold" style={{ color: t.amber }}>
-                📌 مثال: {hoverInfo.example}
+                📌 {isEn ? 'Example:' : 'مثال:'} {hoverInfo.example}
               </div>
             )}
           </div>
@@ -402,10 +405,22 @@ export default function LeadSourcesPage({ cloudDb, t }) {
             </div>
             <div>
               <h2 className="text-lg md:text-2xl font-extrabold" style={{ color: t.textPrimary }}>
-                تحليل مصادر الليدز • الطلاب الجدد (New) مقابل التجديد (Renewal)
+                {isEn
+                  ? 'Lead Sources Analytics • New vs Renewal Students'
+                  : 'تحليل مصادر الليدز • الطلاب الجدد (New) مقابل التجديد (Renewal)'}
               </h2>
               <p className="text-xs md:text-sm mt-0.5 font-medium" style={{ color: t.textSecondary }}>
-                إجمالي شيت الليدز: <b>{s.totalLeadsRows.toLocaleString()} ليد</b> موحدين في <b>{unifiedSources.length} سورس أساسي</b> • نظام شهور البيزنس من يوم 21 ليوم 20
+                {isEn ? (
+                  <>
+                    Total Leads Sheet: <b>{s.totalLeadsRows.toLocaleString()} leads</b> unified into{' '}
+                    <b>{unifiedSources.length} core sources</b> • Business month cycle: 21st to 20th
+                  </>
+                ) : (
+                  <>
+                    إجمالي شيت الليدز: <b>{s.totalLeadsRows.toLocaleString()} ليد</b> موحدين في{' '}
+                    <b>{unifiedSources.length} سورس أساسي</b> • نظام شهور البيزنس من يوم 21 ليوم 20
+                  </>
+                )}
               </p>
             </div>
           </div>
@@ -425,7 +440,15 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               }}
             >
               <HelpCircle size={15} />
-              <span>{tooltipsEnabled ? '💡 شرح الأرقام بالماوس: مفعل' : '💡 شرح الأرقام بالماوس: متوقف'}</span>
+              <span>
+                {isEn
+                  ? tooltipsEnabled
+                    ? '💡 Hover Tooltips: ON'
+                    : '💡 Hover Tooltips: OFF'
+                  : tooltipsEnabled
+                  ? '💡 شرح الأرقام بالماوس: مفعل'
+                  : '💡 شرح الأرقام بالماوس: متوقف'}
+              </span>
             </button>
 
             <button
@@ -439,7 +462,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               }}
             >
               <Download size={17} />
-              <span>تحميل شيت الإكسيل (.xlsx)</span>
+              <span>{isEn ? 'Download Excel (.xlsx)' : 'تحميل شيت الإكسيل (.xlsx)'}</span>
             </button>
           </div>
         </div>
@@ -450,12 +473,12 @@ export default function LeadSourcesPage({ cloudDb, t }) {
           style={{ borderColor: t.cardBorder }}
         >
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-extrabold flex items-center gap-1.5 ml-1" style={{ color: t.textSecondary }}>
+            <span className={`text-xs font-extrabold flex items-center gap-1.5 ${isEn ? 'mr-1' : 'ml-1'}`} style={{ color: t.textSecondary }}>
               <Calendar size={16} style={{ color: t.accent }} />
-              <span>اختر الشهر:</span>
+              <span>{isEn ? 'Month:' : 'اختر الشهر:'}</span>
             </span>
 
-            {businessCycles.map((cyc) => {
+            {businessCycles.map((cyc, idx) => {
               const isSelected = startDate === cyc.startDate && endDate === cyc.endDate;
               return (
                 <button
@@ -472,7 +495,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                     color: isSelected ? '#FCF9F6' : t.textPrimary
                   }}
                 >
-                  <span>{cyc.id === 'M11' ? `🔥 ${cyc.shortLabel}` : cyc.shortLabel}</span>
+                  <span>{idx === 0 ? `🔥 ${formatCycleLabel(cyc, lang, true)}` : formatCycleLabel(cyc, lang, false)}</span>
                   <span
                     className="px-2 py-0.5 rounded-lg text-[11px] font-bold"
                     style={{
@@ -480,7 +503,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                       color: isSelected ? '#FFFFFF' : t.textSecondary
                     }}
                   >
-                    {cyc.totalStudents.toLocaleString()} طالب
+                    {cyc.totalStudents.toLocaleString()} {isEn ? 'students' : 'طالب'}
                   </span>
                 </button>
               );
@@ -489,7 +512,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
 
           {/* Compact Custom Date Range */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold" style={{ color: t.textMuted }}>فترة مخصصة:</span>
+            <span className="font-bold" style={{ color: t.textMuted }}>{isEn ? 'Custom:' : 'فترة مخصصة:'}</span>
             <input
               type="date"
               value={startDate}
@@ -497,7 +520,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               className="rounded-xl px-2.5 py-1.5 border font-bold"
               style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
             />
-            <span style={{ color: t.textMuted }}>⬅️</span>
+            <span style={{ color: t.textMuted }}>{isEn ? '→' : '⬅️'}</span>
             <input
               type="date"
               value={endDate}
@@ -517,7 +540,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                   style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.accent }}
                 >
                   <RotateCcw size={13} />
-                  <span>الأحدث</span>
+                  <span>{isEn ? 'Latest' : 'الأحدث'}</span>
                 </button>
               )}
           </div>
@@ -532,10 +555,14 @@ export default function LeadSourcesPage({ cloudDb, t }) {
           {/* Card 1: Total Subscribers in Selected Period */}
           <div
             {...getTipProps(
-              'إجمالي المشتركين في الشهر المحدد',
-              'عدد الطلاب الفريدين الذين قاموا بعملية دفع ناجحة خلال الشهر أو الفترة المحددة (سواء كانوا طلاباً جُدداً لأول مرة أو طلاب تجديد).',
-              'إجمالي مشتركين الشهر = طلاب جُدد (New) + طلاب تجديد (Renewal)',
-              `${s.periodGrandStudents.toLocaleString()} طالب = ${s.periodGrandNewStudents.toLocaleString()} جديد + ${s.periodGrandRenewalStudents.toLocaleString()} تجديد`
+              isEn ? 'Total Subscribers in Period' : 'إجمالي المشتركين في الشهر المحدد',
+              isEn
+                ? 'Unique paying students during the selected month or range (both first-time New and Renewal students).'
+                : 'عدد الطلاب الفريدين الذين قاموا بعملية دفع ناجحة خلال الشهر أو الفترة المحددة (سواء كانوا طلاباً جُدداً لأول مرة أو طلاب تجديد).',
+              isEn ? 'Total = New + Renewal' : 'إجمالي مشتركين الشهر = طلاب جُدد (New) + طلاب تجديد (Renewal)',
+              isEn
+                ? `${s.periodGrandStudents.toLocaleString()} = ${s.periodGrandNewStudents.toLocaleString()} New + ${s.periodGrandRenewalStudents.toLocaleString()} Renewal`
+                : `${s.periodGrandStudents.toLocaleString()} طالب = ${s.periodGrandNewStudents.toLocaleString()} جديد + ${s.periodGrandRenewalStudents.toLocaleString()} تجديد`
             )}
             className="p-5 rounded-[24px] border flex flex-col justify-between cursor-help"
             style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
@@ -543,13 +570,15 @@ export default function LeadSourcesPage({ cloudDb, t }) {
             <div className="flex items-start justify-between gap-2">
               <div>
                 <span className="text-xs md:text-sm font-extrabold block" style={{ color: t.textSecondary }}>
-                  إجمالي المشتركين في الشهر
+                  {isEn ? 'Total Subscribers (Period)' : 'إجمالي المشتركين في الشهر'}
                 </span>
                 <div className="flex items-baseline gap-2 mt-2">
                   <span className="text-3xl md:text-4xl font-extrabold" style={{ color: t.textPrimary }}>
                     {s.periodGrandStudents.toLocaleString()}
                   </span>
-                  <span className="text-xs font-bold" style={{ color: t.textMuted }}>طالب فريد</span>
+                  <span className="text-xs font-bold" style={{ color: t.textMuted }}>
+                    {isEn ? 'unique students' : 'طالب فريد'}
+                  </span>
                 </div>
               </div>
               <div className="p-2.5 rounded-2xl" style={{ backgroundColor: t.accentSoft, color: t.accent }}>
@@ -559,15 +588,19 @@ export default function LeadSourcesPage({ cloudDb, t }) {
 
             <div className="grid grid-cols-2 gap-2.5 mt-4 pt-3 border-t" style={{ borderColor: t.cardBorder }}>
               <div className="p-2.5 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>إجمالي الإيراد</span>
+                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>
+                  {isEn ? 'Total Revenue' : 'إجمالي الإيراد'}
+                </span>
                 <span className="text-sm md:text-base font-extrabold" style={{ color: t.good }}>
-                  {fmtInt(s.periodGrandRevenue)} ج
+                  {fmtInt(s.periodGrandRevenue)} {cur}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>إجمالي العمليات</span>
+                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>
+                  {isEn ? 'Total Orders' : 'إجمالي العمليات'}
+                </span>
                 <span className="text-sm md:text-base font-extrabold" style={{ color: t.textPrimary }}>
-                  {s.periodGrandOrders.toLocaleString()} اشتراك
+                  {s.periodGrandOrders.toLocaleString()} {isEn ? 'orders' : 'اشتراك'}
                 </span>
               </div>
             </div>
@@ -576,10 +609,14 @@ export default function LeadSourcesPage({ cloudDb, t }) {
           {/* Card 2: NEW Students (First Time Ever) */}
           <div
             {...getTipProps(
-              'الطلاب الجُدد لأول مرة (New Students)',
-              'الطالب الجديد (New) هو طالب اشترك في هذا الشهر، ولم يسبق لرقم تليفونه أي اشتراك في أي شهر سابق قبل بداية هذه الفترة.',
-              'أول تاريخ دفع للطالب يقع داخل الفترة المحددة',
-              `${s.periodGrandNewStudents.toLocaleString()} طالب جديد يمثلون ${s.periodGrandNewPct}% من مشتركين الشهر`
+              isEn ? 'First-Time New Students' : 'الطلاب الجُدد لأول مرة (New Students)',
+              isEn
+                ? 'Students who subscribed in this period with zero prior payments before the period start date.'
+                : 'الطالب الجديد (New) هو طالب اشترك في هذا الشهر، ولم يسبق لرقم تليفونه أي اشتراك في أي شهر سابق قبل بداية هذه الفترة.',
+              isEn ? 'firstEverDate falls inside selected period' : 'أول تاريخ دفع للطالب يقع داخل الفترة المحددة',
+              isEn
+                ? `${s.periodGrandNewStudents.toLocaleString()} New (${s.periodGrandNewPct}% of period)`
+                : `${s.periodGrandNewStudents.toLocaleString()} طالب جديد يمثلون ${s.periodGrandNewPct}% من مشتركين الشهر`
             )}
             className="p-5 rounded-[24px] border-2 flex flex-col justify-between cursor-help"
             style={{ backgroundColor: t.cardBg, borderColor: t.good, boxShadow: t.shadow }}
@@ -588,13 +625,13 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs md:text-sm font-extrabold flex items-center gap-1.5" style={{ color: t.good }}>
                   <UserPlus size={18} />
-                  <span>طلاب جُدد لأول مرة (New)</span>
+                  <span>{isEn ? 'New Students (First-Time)' : 'طلاب جُدد لأول مرة (New)'}</span>
                 </span>
                 <span
                   className="px-3 py-1 rounded-full text-xs font-extrabold"
                   style={{ backgroundColor: t.goodSoft, color: t.good }}
                 >
-                  {s.periodGrandNewPct}% من الشهر
+                  {s.periodGrandNewPct}% {isEn ? 'share' : 'من الشهر'}
                 </span>
               </div>
 
@@ -603,24 +640,28 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                   {s.periodGrandNewStudents.toLocaleString()}
                 </span>
                 <span className="text-xs font-bold" style={{ color: t.textSecondary }}>
-                  طالب جديد (أول اشتراك لهم)
+                  {isEn ? 'new students (first ever)' : 'طالب جديد (أول اشتراك لهم)'}
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 mt-4 pt-3 border-t" style={{ borderColor: t.cardBorder }}>
               <div className="p-2.5 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>إيراد الطلاب الجدد</span>
+                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>
+                  {isEn ? 'New Students Revenue' : 'إيراد الطلاب الجدد'}
+                </span>
                 <span className="text-sm md:text-base font-extrabold" style={{ color: t.good }}>
-                  {fmtInt(s.periodGrandNewRevenue)} ج
+                  {fmtInt(s.periodGrandNewRevenue)} {cur}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>متوسط فاتورة الطالب</span>
+                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>
+                  {isEn ? 'Avg Revenue / Student' : 'متوسط فاتورة الطالب'}
+                </span>
                 <span className="text-sm md:text-base font-extrabold" style={{ color: t.textPrimary }}>
-                  {fmtInt(s.periodNewARPU)} ج{' '}
+                  {fmtInt(s.periodNewARPU)} {cur}{' '}
                   <span className="text-[11px] font-normal" style={{ color: t.textMuted }}>
-                    (الأوردر {fmtInt(s.periodNewAOV)} ج)
+                    ({isEn ? 'AOV' : 'الأوردر'} {fmtInt(s.periodNewAOV)} {cur})
                   </span>
                 </span>
               </div>
@@ -630,10 +671,14 @@ export default function LeadSourcesPage({ cloudDb, t }) {
           {/* Card 3: RENEWAL Students */}
           <div
             {...getTipProps(
-              'طلاب التجديد (Renewal Students)',
-              'طالب التجديد (Renewal) هو طالب اشترك في الشهور السابقة ثم عاد واشترك مرة أخرى في هذا الشهر.',
-              'أول تاريخ دفع للطالب كان قبل بداية الشهر المحدد + له دفع جديد داخل الشهر',
-              `${s.periodGrandRenewalStudents.toLocaleString()} طالب تجديد يمثلون ${s.periodGrandRenewalPct}% من مشتركين الشهر`
+              isEn ? 'Renewal Students' : 'طلاب التجديد (Renewal Students)',
+              isEn
+                ? 'Students who paid in a prior month and came back to subscribe again during this period.'
+                : 'طالب التجديد (Renewal) هو طالب اشترك في الشهور السابقة ثم عاد واشترك مرة أخرى في هذا الشهر.',
+              isEn ? 'firstEverDate < period start + order inside period' : 'أول تاريخ دفع للطالب كان قبل بداية الشهر المحدد + له دفع جديد داخل الشهر',
+              isEn
+                ? `${s.periodGrandRenewalStudents.toLocaleString()} Renewal (${s.periodGrandRenewalPct}% of period)`
+                : `${s.periodGrandRenewalStudents.toLocaleString()} طالب تجديد يمثلون ${s.periodGrandRenewalPct}% من مشتركين الشهر`
             )}
             className="p-5 rounded-[24px] border-2 flex flex-col justify-between cursor-help"
             style={{ backgroundColor: t.cardBg, borderColor: t.teal, boxShadow: t.shadow }}
@@ -642,13 +687,13 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs md:text-sm font-extrabold flex items-center gap-1.5" style={{ color: t.teal }}>
                   <RefreshCw size={17} />
-                  <span>طلاب تجديد (Renewal)</span>
+                  <span>{isEn ? 'Renewal Students' : 'طلاب تجديد (Renewal)'}</span>
                 </span>
                 <span
                   className="px-3 py-1 rounded-full text-xs font-extrabold"
                   style={{ backgroundColor: t.tealSoft, color: t.teal }}
                 >
-                  {s.periodGrandRenewalPct}% من الشهر
+                  {s.periodGrandRenewalPct}% {isEn ? 'share' : 'من الشهر'}
                 </span>
               </div>
 
@@ -657,24 +702,28 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                   {s.periodGrandRenewalStudents.toLocaleString()}
                 </span>
                 <span className="text-xs font-bold" style={{ color: t.textSecondary }}>
-                  طالب تجديد (لهم اشتراكات سابقة)
+                  {isEn ? 'returning students' : 'طالب تجديد (لهم اشتراكات سابقة)'}
                 </span>
               </div>
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 mt-4 pt-3 border-t" style={{ borderColor: t.cardBorder }}>
               <div className="p-2.5 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>إيراد التجديدات</span>
+                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>
+                  {isEn ? 'Renewal Revenue' : 'إيراد التجديدات'}
+                </span>
                 <span className="text-sm md:text-base font-extrabold" style={{ color: t.teal }}>
-                  {fmtInt(s.periodGrandRenewalRevenue)} ج
+                  {fmtInt(s.periodGrandRenewalRevenue)} {cur}
                 </span>
               </div>
               <div className="p-2.5 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>متوسط فاتورة الطالب</span>
+                <span className="text-[11px] font-bold block" style={{ color: t.textMuted }}>
+                  {isEn ? 'Avg Revenue / Student' : 'متوسط فاتورة الطالب'}
+                </span>
                 <span className="text-sm md:text-base font-extrabold" style={{ color: t.textPrimary }}>
-                  {fmtInt(s.periodRenewalARPU)} ج{' '}
+                  {fmtInt(s.periodRenewalARPU)} {cur}{' '}
                   <span className="text-[11px] font-normal" style={{ color: t.textMuted }}>
-                    (الأوردر {fmtInt(s.periodRenewalAOV)} ج)
+                    ({isEn ? 'AOV' : 'الأوردر'} {fmtInt(s.periodRenewalAOV)} {cur})
                   </span>
                 </span>
               </div>
@@ -691,10 +740,12 @@ export default function LeadSourcesPage({ cloudDb, t }) {
           <div className="flex-1 space-y-1.5">
             <div className="flex items-center justify-between text-xs font-extrabold">
               <span style={{ color: t.good }}>
-                🟢 طلاب جُدد (New): {s.periodGrandNewStudents.toLocaleString()} طالب ({s.periodGrandNewPct}%)
+                🟢 {isEn ? 'New Students:' : 'طلاب جُدد (New):'} {s.periodGrandNewStudents.toLocaleString()}{' '}
+                {isEn ? '' : 'طالب '}({s.periodGrandNewPct}%)
               </span>
               <span style={{ color: t.teal }}>
-                🔵 طلاب تجديد (Renewal): {s.periodGrandRenewalStudents.toLocaleString()} طالب ({s.periodGrandRenewalPct}%)
+                🔵 {isEn ? 'Renewal Students:' : 'طلاب تجديد (Renewal):'} {s.periodGrandRenewalStudents.toLocaleString()}{' '}
+                {isEn ? '' : 'طالب '}({s.periodGrandRenewalPct}%)
               </span>
             </div>
             <div className="w-full h-3 rounded-full overflow-hidden flex" style={{ backgroundColor: t.inputBg }}>
@@ -711,10 +762,14 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                 style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}
               >
                 <Sparkles size={15} style={{ color: t.amber }} />
-                <span className="font-bold" style={{ color: t.textMuted }}>أعلى سورس طلاب جُدد:</span>
-                <b style={{ color: t.textPrimary }}>{topOverallNewSource.shortAr}</b>
+                <span className="font-bold" style={{ color: t.textMuted }}>
+                  {isEn ? 'Top New Source:' : 'أعلى سورس طلاب جُدد:'}
+                </span>
+                <b style={{ color: t.textPrimary }}>
+                  {isEn ? topOverallNewSource.unifiedId : topOverallNewSource.shortAr}
+                </b>
                 <span className="font-extrabold" style={{ color: t.good }}>
-                  ({topOverallNewSource.periodNewStudents.toLocaleString()} طالب)
+                  ({topOverallNewSource.periodNewStudents.toLocaleString()} {isEn ? 'students' : 'طالب'})
                 </span>
               </div>
             )}
@@ -723,10 +778,14 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                 className="px-3.5 py-2 rounded-xl border text-xs flex items-center gap-2"
                 style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}
               >
-                <span className="font-bold" style={{ color: t.textMuted }}>📦 أعلى داتا موزعة للجدد:</span>
-                <b style={{ color: t.accent }}>{topDistributedNewSource.shortAr}</b>
+                <span className="font-bold" style={{ color: t.textMuted }}>
+                  📦 {isEn ? 'Top Distributed:' : 'أعلى داتا موزعة للجدد:'}
+                </span>
+                <b style={{ color: t.accent }}>
+                  {isEn ? topDistributedNewSource.unifiedId : topDistributedNewSource.shortAr}
+                </b>
                 <span className="font-extrabold" style={{ color: t.good }}>
-                  ({topDistributedNewSource.periodNewStudents.toLocaleString()} طالب • {topDistributedNewSource.periodNewPct}% جُدد)
+                  ({topDistributedNewSource.periodNewStudents.toLocaleString()} • {topDistributedNewSource.periodNewPct}% New)
                 </span>
               </div>
             )}
@@ -752,18 +811,37 @@ export default function LeadSourcesPage({ cloudDb, t }) {
             </div>
             <div>
               <h3 className="text-sm md:text-base font-extrabold" style={{ color: t.textPrimary }}>
-                حاسبة التارجت العكسية: «عشان أدخل{' '}
-                <span style={{ color: t.accent }}>{Number(targetNewStudents || 1000).toLocaleString()}</span> طالب جديد، محتاج أوزع داتا قد إيه من كل سورس؟»
+                {isEn ? (
+                  <>
+                    Reverse Target Calculator: “How many leads are needed from each source to acquire{' '}
+                    <span style={{ color: t.accent }}>{Number(targetNewStudents || 1000).toLocaleString()}</span> new students?”
+                  </>
+                ) : (
+                  <>
+                    حاسبة التارجت العكسية: «عشان أدخل{' '}
+                    <span style={{ color: t.accent }}>{Number(targetNewStudents || 1000).toLocaleString()}</span> طالب جديد، محتاج أوزع داتا قد إيه من كل سورس؟»
+                  </>
+                )}
               </h3>
               <p className="text-xs mt-0.5" style={{ color: t.textSecondary }}>
-                غيّر الرقم هنا وهيتحدث عمود <b>«الليدز المطلوبة»</b> و<b>«الإيراد المتوقع»</b> في الجدول تحت فوراً لكل سورس.
+                {isEn ? (
+                  <>
+                    Change the target below to instantly recalculate <b>Required Leads</b> and <b>Expected Revenue</b> per source.
+                  </>
+                ) : (
+                  <>
+                    غيّر الرقم هنا وهيتحدث عمود <b>«الليدز المطلوبة»</b> و<b>«الإيراد المتوقع»</b> في الجدول تحت فوراً لكل سورس.
+                  </>
+                )}
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
             <div className="flex items-center gap-2 px-3 py-1.5 rounded-xl border" style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder }}>
-              <span className="text-xs font-extrabold" style={{ color: t.textSecondary }}>عدد الطلاب المطلوب:</span>
+              <span className="text-xs font-extrabold" style={{ color: t.textSecondary }}>
+                {isEn ? 'Target Students:' : 'عدد الطلاب المطلوب:'}
+              </span>
               <input
                 type="number"
                 min="10"
@@ -800,7 +878,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                   color: crBasis === 'overall' ? '#FCF9F6' : t.textSecondary
                 }}
               >
-                على CR السورس العام
+                {isEn ? 'Overall Source CR' : 'على CR السورس العام'}
               </button>
               <button
                 type="button"
@@ -811,7 +889,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
                   color: crBasis === 'cohort' ? '#FCF9F6' : t.textSecondary
                 }}
               >
-                على CR دفعة الشهر
+                {isEn ? 'Monthly Cohort CR' : 'على CR دفعة الشهر'}
               </button>
             </div>
           </div>
@@ -831,7 +909,7 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               }}
             >
               <Layers size={16} />
-              <span>السورسات الموحدة ({unifiedSources.length} سورس)</span>
+              <span>{isEn ? `Unified Sources (${unifiedSources.length})` : `السورسات الموحدة (${unifiedSources.length} سورس)`}</span>
             </button>
 
             <button
@@ -845,15 +923,15 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               }}
             >
               <ListTree size={16} />
-              <span>كل السورسات الأصلية ({rawSources.length} سورس فرعي)</span>
+              <span>{isEn ? `All Raw Sources (${rawSources.length})` : `كل السورسات الأصلية (${rawSources.length} سورس فرعي)`}</span>
             </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
             {[
-              { id: 'all', label: 'الكل' },
-              { id: 'distributed', label: '📦 داتا موزعة' },
-              { id: 'self_coded', label: '✍️ تكويد سيلز' }
+              { id: 'all', label: isEn ? 'All' : 'الكل' },
+              { id: 'distributed', label: isEn ? '📦 Distributed Data' : '📦 داتا موزعة' },
+              { id: 'self_coded', label: isEn ? '✍️ Self-Coded Sales' : '✍️ تكويد سيلز' }
             ].map((cf) => (
               <button
                 key={cf.id}
@@ -876,20 +954,20 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               className="px-3 py-1.5 rounded-xl text-xs font-extrabold border focus:outline-none"
               style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
             >
-              <option value="periodNewStudents">ترتيب بـ: أكتر طلاب New</option>
-              <option value="overallCR">ترتيب بـ: أعلى تحويل (CR%)</option>
-              <option value="totalLeads">ترتيب بـ: أكبر عدد ليدز</option>
-              <option value="overallAOV">ترتيب بـ: أعلى متوسط أوردر</option>
+              <option value="periodNewStudents">{isEn ? 'Sort: Most New Students' : 'ترتيب بـ: أكتر طلاب New'}</option>
+              <option value="overallCR">{isEn ? 'Sort: Highest CR%' : 'ترتيب بـ: أعلى تحويل (CR%)'}</option>
+              <option value="totalLeads">{isEn ? 'Sort: Most Leads' : 'ترتيب بـ: أكبر عدد ليدز'}</option>
+              <option value="overallAOV">{isEn ? 'Sort: Highest AOV' : 'ترتيب بـ: أعلى متوسط أوردر'}</option>
             </select>
 
             <div className="relative">
-              <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2" style={{ color: t.textMuted }} />
+              <Search size={14} className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`} style={{ color: t.textMuted }} />
               <input
                 type="text"
-                placeholder="ابحث عن سورس..."
+                placeholder={isEn ? 'Search source...' : 'ابحث عن سورس...'}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="pr-8 pl-3 py-1.5 rounded-xl text-xs border focus:outline-none w-40"
+                className={`${isEn ? 'pl-8 pr-3' : 'pr-8 pl-3'} py-1.5 rounded-xl text-xs border focus:outline-none w-40`}
                 style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
               />
             </div>
@@ -898,24 +976,26 @@ export default function LeadSourcesPage({ cloudDb, t }) {
 
         {/* Clean, Spacious Table */}
         <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: t.cardBorder }}>
-          <table className="w-full text-right border-collapse">
+          <table className={`w-full ${isEn ? 'text-left' : 'text-right'} border-collapse`}>
             <thead>
               {/* Group Section Header */}
               <tr
                 className="text-xs font-extrabold border-b"
                 style={{ backgroundColor: t.pageBg, borderColor: t.cardBorder }}
               >
-                <th colSpan={3} className="py-2.5 px-3 border-l" style={{ borderColor: t.cardBorder, color: t.textSecondary }}>
-                  1. السورس وحجم الداتا
+                <th colSpan={3} className={`py-2.5 px-3 ${isEn ? 'border-r' : 'border-l'}`} style={{ borderColor: t.cardBorder, color: t.textSecondary }}>
+                  {isEn ? '1. Source & Data Volume' : '1. السورس وحجم الداتا'}
                 </th>
-                <th colSpan={3} className="py-2.5 px-3 border-l text-center" style={{ borderColor: t.cardBorder, color: t.teal }}>
-                  2. الكفاءة العامة للسورس (CR% & AOV)
+                <th colSpan={3} className={`py-2.5 px-3 ${isEn ? 'border-r' : 'border-l'} text-center`} style={{ borderColor: t.cardBorder, color: t.teal }}>
+                  {isEn ? '2. Overall Source Efficiency (CR% & AOV)' : '2. الكفاءة العامة للسورس (CR% & AOV)'}
                 </th>
-                <th colSpan={3} className="py-2.5 px-3 border-l text-center" style={{ borderColor: t.cardBorder, color: t.good }}>
-                  3. طلاب الشهر المحدد (New vs Renewal)
+                <th colSpan={3} className={`py-2.5 px-3 ${isEn ? 'border-r' : 'border-l'} text-center`} style={{ borderColor: t.cardBorder, color: t.good }}>
+                  {isEn ? '3. Selected Period Students (New vs Renewal)' : '3. طلاب الشهر المحدد (New vs Renewal)'}
                 </th>
                 <th colSpan={2} className="py-2.5 px-3 text-center" style={{ color: t.accent }}>
-                  4. المطلوب لإدخال {Number(targetNewStudents || 1000).toLocaleString()} طالب جديد
+                  {isEn
+                    ? `4. Required for ${Number(targetNewStudents || 1000).toLocaleString()} New Students`
+                    : `4. المطلوب لإدخال ${Number(targetNewStudents || 1000).toLocaleString()} طالب جديد`}
                 </th>
               </tr>
 
@@ -926,70 +1006,78 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               >
                 <th className="py-3.5 px-3 w-10">#</th>
                 <th className="py-3.5 px-3">
-                  {renderThWithTip('اسم السورس', 'اسم السورس الموحد أو الفرعي', 'المصدر الذي جاء منه رقم الطالب في شيت الليدز (اضغط على السورس الموحد لفتح فروعه).')}
-                </th>
-                <th className="py-3.5 px-3 border-l" style={{ borderColor: t.cardBorder }}>
-                  {renderThWithTip('إجمالي الليدز', 'إجمالي أرقام الليدز في السورس', 'عدد أرقام الطلاب الفريدة المسجلة تحت هذا السورس في شيت الليدز.')}
-                </th>
-                <th className="py-3.5 px-3">
                   {renderThWithTip(
-                    'المشتركين',
-                    'إجمالي الطلاب المشتركين من السورس',
-                    'عدد الطلاب الذين اشتركوا فعلياً في شيت البايمنت (سواء برقم الطالب Student Phone أو رقم ولي الأمر Parent Phone).'
+                    isEn ? 'Source Name' : 'اسم السورس',
+                    isEn ? 'Unified or Raw Source Name' : 'اسم السورس الموحد أو الفرعي',
+                    isEn ? 'The lead acquisition source from the CRM sheet (click a unified source to expand raw sources).' : 'المصدر الذي جاء منه رقم الطالب في شيت الليدز (اضغط على السورس الموحد لفتح فروعه).'
+                  )}
+                </th>
+                <th className={`py-3.5 px-3 ${isEn ? 'border-r' : 'border-l'}`} style={{ borderColor: t.cardBorder }}>
+                  {renderThWithTip(
+                    isEn ? 'Total Leads' : 'إجمالي الليدز',
+                    isEn ? 'Total Unique Lead Phones' : 'إجمالي أرقام الليدز في السورس',
+                    isEn ? 'Count of unique student phone numbers registered under this source in the CRM Leads sheet.' : 'عدد أرقام الطلاب الفريدة المسجلة تحت هذا السورس في شيت الليدز.'
                   )}
                 </th>
                 <th className="py-3.5 px-3">
                   {renderThWithTip(
-                    'نسبة التحويل (CR%)',
-                    'معدل تحويل السورس (Conversion Rate %)',
-                    'نسبة الطلاب الذين اشتركوا ودفعوا فعلياً من إجمالي الليدز المسجلة في هذا السورس.',
-                    'CR% = (عدد المشتركين من السورس ÷ إجمالي ليدز السورس) × 100'
-                  )}
-                </th>
-                <th className="py-3.5 px-3 border-l" style={{ borderColor: t.cardBorder }}>
-                  {renderThWithTip(
-                    'متوسط الطالب / الأوردر',
-                    'متوسط فاتورة الطالب (ARPU) ومتوسط الأوردر (AOV)',
-                    'ARPU هو متوسط إجمالي ما يدفعه الطالب الواحد، و AOV هو متوسط قيمة عملية الدفع الواحدة في هذا السورس.',
-                    'ARPU = إجمالي إيراد السورس ÷ عدد طلابه المشتركين'
+                    isEn ? 'Subscribers' : 'المشتركين',
+                    isEn ? 'Total Subscribed Students' : 'إجمالي الطلاب المشتركين من السورس',
+                    isEn ? 'Number of students who actually paid in the Subscriptions sheet (matched via Student or Parent Phone).' : 'عدد الطلاب الذين اشتركوا فعلياً في شيت البايمنت (سواء برقم الطالب Student Phone أو رقم ولي الأمر Parent Phone).'
                   )}
                 </th>
                 <th className="py-3.5 px-3">
                   {renderThWithTip(
-                    '🟢 طلاب جُدد (New)',
-                    'طلاب جُدد لأول مرة في الشهر المحدد',
-                    'عدد الطلاب التابعين لهذا السورس الذين اشتركوا لأول مرة في تاريخهم خلال الشهر المحدد.'
+                    isEn ? 'Conv. Rate (CR%)' : 'نسبة التحويل (CR%)',
+                    isEn ? 'Source Conversion Rate %' : 'معدل تحويل السورس (Conversion Rate %)',
+                    isEn ? 'Percentage of leads under this source who actually subscribed and paid.' : 'نسبة الطلاب الذين اشتركوا ودفعوا فعلياً من إجمالي الليدز المسجلة في هذا السورس.',
+                    isEn ? 'CR% = (Subscribers ÷ Total Source Leads) × 100' : 'CR% = (عدد المشتركين من السورس ÷ إجمالي ليدز السورس) × 100'
+                  )}
+                </th>
+                <th className={`py-3.5 px-3 ${isEn ? 'border-r' : 'border-l'}`} style={{ borderColor: t.cardBorder }}>
+                  {renderThWithTip(
+                    isEn ? 'ARPU / AOV' : 'متوسط الطالب / الأوردر',
+                    isEn ? 'ARPU & Average Order Value (AOV)' : 'متوسط فاتورة الطالب (ARPU) ومتوسط الأوردر (AOV)',
+                    isEn ? 'ARPU is average total spend per student; AOV is average value per single payment transaction.' : 'ARPU هو متوسط إجمالي ما يدفعه الطالب الواحد، و AOV هو متوسط قيمة عملية الدفع الواحدة في هذا السورس.',
+                    isEn ? 'ARPU = Total Source Revenue ÷ Subscribed Students' : 'ARPU = إجمالي إيراد السورس ÷ عدد طلابه المشتركين'
                   )}
                 </th>
                 <th className="py-3.5 px-3">
                   {renderThWithTip(
-                    '🔵 طلاب تجديد (Renewal)',
-                    'طلاب تجديد في الشهر المحدد',
-                    'عدد الطلاب التابعين لهذا السورس الذين كان لهم اشتراك في شهور سابقة وجددوا اشتراكهم في الشهر المحدد.'
-                  )}
-                </th>
-                <th className="py-3.5 px-3 border-l" style={{ borderColor: t.cardBorder }}>
-                  {renderThWithTip(
-                    'نسبة الجدد بالشهر',
-                    'نسبة الطلاب الجدد مقابل التجديد داخل السورس',
-                    'توضح هل هذا السورس يضخ طلاباً جدداً للشركة في هذا الشهر أم أغلبه تجديدات.',
-                    '(طلاب السورس الجدد في الشهر ÷ إجمالي مشتركين السورس في الشهر) × 100'
+                    isEn ? '🟢 New Students' : '🟢 طلاب جُدد (New)',
+                    isEn ? 'First-time Students in Selected Period' : 'طلاب جُدد لأول مرة في الشهر المحدد',
+                    isEn ? 'Students from this source making their very first subscription ever during the selected period.' : 'عدد الطلاب التابعين لهذا السورس الذين اشتركوا لأول مرة في تاريخهم خلال الشهر المحدد.'
                   )}
                 </th>
                 <th className="py-3.5 px-3">
                   {renderThWithTip(
-                    'الليدز المطلوب توزيعها',
-                    'حاسبة التارجت العكسية (الليدز المطلوبة)',
-                    'عدد الليدز المطلوب توفيرها وتوزيعها على السيلز من هذا السورس لتحقيق عدد الطلاب الجدد المطلوب في الحاسبة.',
-                    'الليدز المطلوبة = عدد الطلاب الجدد المطلوب ÷ (CR% ÷ 100)'
+                    isEn ? '🔵 Renewal Students' : '🔵 طلاب تجديد (Renewal)',
+                    isEn ? 'Returning Students in Selected Period' : 'طلاب تجديد في الشهر المحدد',
+                    isEn ? 'Students from this source who subscribed in earlier cycles and renewed during the selected period.' : 'عدد الطلاب التابعين لهذا السورس الذين كان لهم اشتراك في شهور سابقة وجددوا اشتراكهم في الشهر المحدد.'
+                  )}
+                </th>
+                <th className={`py-3.5 px-3 ${isEn ? 'border-r' : 'border-l'}`} style={{ borderColor: t.cardBorder }}>
+                  {renderThWithTip(
+                    isEn ? 'New Share %' : 'نسبة الجدد بالشهر',
+                    isEn ? 'New vs Renewal Share in Period' : 'نسبة الطلاب الجدد مقابل التجديد داخل السورس',
+                    isEn ? 'Shows whether this source brings mostly fresh new students or renewals in the selected period.' : 'توضح هل هذا السورس يضخ طلاباً جدداً للشركة في هذا الشهر أم أغلبه تجديدات.',
+                    isEn ? '(Period New Students ÷ Period Total Students) × 100' : '(طلاب السورس الجدد في الشهر ÷ إجمالي مشتركين السورس في الشهر) × 100'
                   )}
                 </th>
                 <th className="py-3.5 px-3">
                   {renderThWithTip(
-                    'الإيراد المتوقع',
-                    'الإيراد المتوقع من التارجت',
-                    'المبلغ المتوقع تحصيله عند تحقيق عدد الطلاب الجدد المطلوب من هذا السورس بناءً على متوسط فاتورة الطالب (ARPU) في السورس.',
-                    'الإيراد المتوقع = عدد الطلاب المطلوب × متوسط فاتورة الطالب (ARPU)'
+                    isEn ? 'Required Leads' : 'الليدز المطلوب توزيعها',
+                    isEn ? 'Reverse Target Calculator (Required Leads)' : 'حاسبة التارجت العكسية (الليدز المطلوبة)',
+                    isEn ? 'Number of leads needed from this source to hit your target number of new students.' : 'عدد الليدز المطلوب توفيرها وتوزيعها على السيلز من هذا السورس لتحقيق عدد الطلاب الجدد المطلوب في الحاسبة.',
+                    isEn ? 'Required Leads = Target New Students ÷ (CR% ÷ 100)' : 'الليدز المطلوبة = عدد الطلاب الجدد المطلوب ÷ (CR% ÷ 100)'
+                  )}
+                </th>
+                <th className="py-3.5 px-3">
+                  {renderThWithTip(
+                    isEn ? 'Expected Revenue' : 'الإيراد المتوقع',
+                    isEn ? 'Projected Target Revenue' : 'الإيراد المتوقع من التارجت',
+                    isEn ? 'Expected revenue when hitting the target new students based on this source’s ARPU.' : 'المبلغ المتوقع تحصيله عند تحقيق عدد الطلاب الجدد المطلوب من هذا السورس بناءً على متوسط فاتورة الطالب (ARPU) في السورس.',
+                    isEn ? 'Expected Revenue = Target Students × Source ARPU' : 'الإيراد المتوقع = عدد الطلاب المطلوب × متوسط فاتورة الطالب (ARPU)'
                   )}
                 </th>
               </tr>

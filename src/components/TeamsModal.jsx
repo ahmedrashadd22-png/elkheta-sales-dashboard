@@ -5,6 +5,7 @@ export default function TeamsModal({
   open,
   onClose,
   t,
+  lang = 'ar',
   data,
   globalRankMap,
   savedTeamsComparison,
@@ -21,6 +22,8 @@ export default function TeamsModal({
   onDeleteTeam,
   onClearSelection
 }) {
+  const isEn = lang === 'en';
+  const cur = isEn ? 'EGP' : 'ج';
   const [search, setSearch] = useState('');
 
   const selectedSet = useMemo(() => new Set(selectedAgentIds), [selectedAgentIds]);
@@ -45,7 +48,7 @@ export default function TeamsModal({
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
-      dir="rtl"
+      dir={isEn ? 'ltr' : 'rtl'}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -62,9 +65,13 @@ export default function TeamsModal({
               <Users size={20} />
             </div>
             <div>
-              <h2 className="text-lg font-black">إدارة وتكوين تيمات السيلز</h2>
+              <h2 className="text-lg font-black">
+                {isEn ? 'Manage & Build Sales Teams' : 'إدارة وتكوين تيمات السيلز'}
+              </h2>
               <p className="text-xs font-semibold" style={{ color: t.textSecondary }}>
-                قارن بين التيمات المحفوظة أو اختار مجموعة سيلز واحفظهم كتيم لمتابعة تارجتهم بضغطة واحدة
+                {isEn
+                  ? 'Compare saved teams side-by-side or select sales reps to save and filter as a team'
+                  : 'قارن بين التيمات المحفوظة أو اختار مجموعة سيلز واحفظهم كتيم لمتابعة تارجتهم بضغطة واحدة'}
               </p>
             </div>
           </div>
@@ -82,7 +89,9 @@ export default function TeamsModal({
           {savedTeamsComparison.length > 0 && (
             <div className="space-y-2">
               <div className="text-xs font-extrabold" style={{ color: t.textSecondary }}>
-                التيمات المحفوظة ({savedTeamsComparison.length}) — اضغط على أي تيم لتفعيل فلتره:
+                {isEn
+                  ? `Saved Teams (${savedTeamsComparison.length}) — Click any team to apply filter:`
+                  : `التيمات المحفوظة (${savedTeamsComparison.length}) — اضغط على أي تيم لتفعيل فلتره:`}
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
                 {savedTeamsComparison.map((tm) => {
@@ -106,22 +115,22 @@ export default function TeamsModal({
                         </span>
                         <div className="flex items-center gap-1.5 shrink-0">
                           <span className="text-[11px] font-bold px-2 py-0.5 rounded-full" style={{ backgroundColor: t.inputBg, color: t.textSecondary }}>
-                            {tm.membersCount} سيلز
+                            {tm.membersCount} {isEn ? 'reps' : 'سيلز'}
                           </span>
                           <button
                             onClick={(e) => onDeleteTeam(tm.id, tm.name, e)}
                             className="p-1 rounded-lg cursor-pointer"
                             style={{ color: t.berry }}
-                            title="حذف التيم"
+                            title={isEn ? 'Delete team' : 'حذف التيم'}
                           >
                             <Trash2 size={13} />
                           </button>
                         </div>
                       </div>
                       <div className="flex items-center justify-between text-xs font-extrabold tabular-nums">
-                        <span style={{ color: t.good }}>{Math.round(tm.totalRev).toLocaleString()} ج</span>
-                        <span style={{ color: t.amber }}>{tm.points} نقطة</span>
-                        <span style={{ color: t.textSecondary }}>{tm.totalOrders} أوردر</span>
+                        <span style={{ color: t.good }}>{Math.round(tm.totalRev).toLocaleString()} {cur}</span>
+                        <span style={{ color: t.amber }}>{tm.points} {isEn ? 'pts' : 'نقطة'}</span>
+                        <span style={{ color: t.textSecondary }}>{tm.totalOrders} {isEn ? 'ord' : 'أوردر'}</span>
                       </div>
                     </div>
                   );
@@ -134,12 +143,14 @@ export default function TeamsModal({
           <div className="p-4 rounded-2xl border space-y-3" style={{ backgroundColor: t.altRowBg, borderColor: t.cardBorder }}>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="text-xs font-extrabold" style={{ color: t.textPrimary }}>
-                تحديد السيلز ({selectedAgentIds.length} محدد):
+                {isEn
+                  ? `Select Sales Reps (${selectedAgentIds.length} selected):`
+                  : `تحديد السيلز (${selectedAgentIds.length} محدد):`}
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <input
                   type="text"
-                  placeholder="اكتب اسم التيم (مثلاً: تيم بسنت)..."
+                  placeholder={isEn ? 'Team name (e.g. Bassant Team)...' : 'اكتب اسم التيم (مثلاً: تيم بسنت)...'}
                   value={newTeamName}
                   onChange={(e) => setNewTeamName(e.target.value)}
                   className="px-3 py-1.5 rounded-xl border text-xs font-bold w-48 focus:outline-none"
@@ -152,7 +163,7 @@ export default function TeamsModal({
                   style={{ backgroundColor: t.accent, color: '#FDFBF7' }}
                 >
                   <FolderPlus size={14} />
-                  <span>حفظ كتيم جديد</span>
+                  <span>{isEn ? 'Save New Team' : 'حفظ كتيم جديد'}</span>
                 </button>
                 {activeTeamId && (
                   <button
@@ -162,7 +173,7 @@ export default function TeamsModal({
                     style={{ backgroundColor: t.good, color: '#FDFBF7' }}
                   >
                     <Save size={14} />
-                    <span>تحديث التيم</span>
+                    <span>{isEn ? 'Update Team' : 'تحديث التيم'}</span>
                   </button>
                 )}
                 {selectedAgentIds.length > 0 && (
@@ -171,7 +182,7 @@ export default function TeamsModal({
                     className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer"
                     style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.berry }}
                   >
-                    مسح التحديد
+                    {isEn ? 'Clear' : 'مسح التحديد'}
                   </button>
                 )}
               </div>
@@ -190,13 +201,17 @@ export default function TeamsModal({
             {/* Search & Agent Checkboxes */}
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="relative w-full sm:w-64">
-                <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2" style={{ color: t.textMuted }} />
+                <Search
+                  size={14}
+                  className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
+                  style={{ color: t.textMuted }}
+                />
                 <input
                   type="text"
-                  placeholder="ابحث باسم السيلز..."
+                  placeholder={isEn ? 'Search sales rep...' : 'ابحث باسم السيلز...'}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pr-9 pl-3 py-1.5 rounded-xl border text-xs focus:outline-none"
+                  className={`w-full ${isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'} py-1.5 rounded-xl border text-xs focus:outline-none`}
                   style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.textPrimary }}
                 />
               </div>
@@ -208,11 +223,11 @@ export default function TeamsModal({
                 className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer"
                 style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.textSecondary }}
               >
-                تحديد الظاهرين ({filteredAgents.length})
+                {isEn ? `Select Shown (${filteredAgents.length})` : `تحديد الظاهرين (${filteredAgents.length})`}
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-64 overflow-y-auto pl-1">
+            <div className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-2 max-h-64 overflow-y-auto ${isEn ? 'pr-1' : 'pl-1'}`}>
               {filteredAgents.map((row) => {
                 const checked = selectedSet.has(row.employeeId);
                 const rank = globalRankMap.get(row.employeeId);
@@ -241,7 +256,7 @@ export default function TeamsModal({
                         <span className="truncate">{row.employeeName}</span>
                       </div>
                       <div className="text-[10px] tabular-nums" style={{ color: t.textMuted }}>
-                        {Math.round(row.Total_Revenue).toLocaleString()} ج • 🟢 {row.New_Students || 0} / 🔵 {row.Renewal_Students || 0}
+                        {Math.round(row.Total_Revenue).toLocaleString()} {cur} • 🟢 {row.New_Students || 0} / 🔵 {row.Renewal_Students || 0}
                       </div>
                     </div>
                   </div>

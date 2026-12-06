@@ -1,15 +1,19 @@
 import React, { useState, useMemo } from 'react';
 import { Eye, Download, X, Search, Package, Users, CreditCard, Phone } from 'lucide-react';
+import { formatAgentProfile } from '../i18n';
 
 export default function AgentInspectorModal({
   inspectedAgent,
   t,
+  lang = 'ar',
   startDate,
   endDate,
   initialStudentTypeFilter = 'all',
   onClose,
   onExportExcel
 }) {
+  const isEn = lang === 'en';
+  const cur = isEn ? 'EGP' : 'ج';
   const [tab, setTab] = useState('students'); // 'students' | 'subscriptions' | 'phones'
   const [studentTypeFilter, setStudentTypeFilter] = useState(initialStudentTypeFilter);
   const [sourceFilter, setSourceFilter] = useState('all');
@@ -71,12 +75,14 @@ export default function AgentInspectorModal({
 
   const grandRev = Math.round(inspectedAgent.grandTotalRev ?? inspectedAgent.directTotalRev ?? 0);
   const grandPoints = Math.round((grandRev / 250) * 10) / 10;
+  const profile = formatAgentProfile(inspectedAgent, lang);
+  const tableAlign = isEn ? 'text-left' : 'text-right';
 
   return (
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-3 md:p-6 bg-black/55 backdrop-blur-xs"
-      dir="rtl"
+      dir={isEn ? 'ltr' : 'rtl'}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -123,17 +129,23 @@ export default function AgentInspectorModal({
                         : t.amber
                   }}
                 >
-                  {inspectedAgent.profileBadge}
+                  {profile.badge}
                 </span>
                 <span
                   className="px-2.5 py-0.5 rounded-full text-[11px] font-bold"
                   style={{ backgroundColor: t.cardBg, color: t.textMuted }}
                 >
-                  {startDate || endDate ? `${startDate || 'البداية'} ← ${endDate || 'النهاية'}` : 'كل الفترات'}
+                  {startDate || endDate
+                    ? isEn
+                      ? `${startDate || 'Start'} → ${endDate || 'End'}`
+                      : `${startDate || 'البداية'} ← ${endDate || 'النهاية'}`
+                    : isEn
+                    ? 'All Time'
+                    : 'كل الفترات'}
                 </span>
               </div>
               <p className="text-xs font-semibold mt-0.5" style={{ color: t.textSecondary }}>
-                {inspectedAgent.profileSummaryAr}
+                {profile.summary}
               </p>
             </div>
           </div>
@@ -145,13 +157,13 @@ export default function AgentInspectorModal({
               style={{ backgroundColor: t.good, color: '#FDFBF7' }}
             >
               <Download size={14} />
-              <span>تصدير Excel</span>
+              <span>{isEn ? 'Export Excel' : 'تصدير Excel'}</span>
             </button>
             <button
               onClick={onClose}
               className="p-2 rounded-xl border cursor-pointer transition-colors"
               style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.textPrimary }}
-              title="إغلاق"
+              title={isEn ? 'Close' : 'إغلاق'}
             >
               <X size={18} />
             </button>
@@ -167,48 +179,50 @@ export default function AgentInspectorModal({
           >
             <div className="p-3 rounded-2xl border" style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder }}>
               <div className="text-[11px] font-bold" style={{ color: t.textMuted }}>
-                إجمالي التارجت والنقاط
+                {isEn ? 'Total Target & Points' : 'إجمالي التارجت والنقاط'}
               </div>
               <div className="text-lg font-black tabular-nums mt-0.5" style={{ color: t.good }}>
-                {grandRev.toLocaleString()} ج
+                {grandRev.toLocaleString()} {cur}
               </div>
               <div className="text-[11px] font-bold tabular-nums" style={{ color: t.textSecondary }}>
-                {inspectedAgent.allOrders.length.toLocaleString()} اشتراك • {grandPoints} نقطة
+                {inspectedAgent.allOrders.length.toLocaleString()} {isEn ? 'orders' : 'اشتراك'} • {grandPoints} {isEn ? 'pts' : 'نقطة'}
               </div>
             </div>
 
             <div className="p-3 rounded-2xl border" style={{ backgroundColor: t.cardBg, borderColor: t.good }}>
               <div className="text-[11px] font-bold" style={{ color: t.good }}>
-                🟢 طلاب جدد (New)
+                {isEn ? '🟢 New Students' : '🟢 طلاب جدد (New)'}
               </div>
               <div className="text-lg font-black tabular-nums mt-0.5" style={{ color: t.good }}>
                 {(inspectedAgent.newStudentsCount || 0).toLocaleString()}{' '}
                 <span className="text-xs font-bold">({inspectedAgent.newPct || 0}%)</span>
               </div>
               <div className="text-[11px] font-bold tabular-nums" style={{ color: t.textSecondary }}>
-                {Math.round(inspectedAgent.newRev || 0).toLocaleString()} ج • {inspectedAgent.newOrdersCount || 0} أوردر
+                {Math.round(inspectedAgent.newRev || 0).toLocaleString()} {cur} • {inspectedAgent.newOrdersCount || 0} {isEn ? 'ord' : 'أوردر'}
               </div>
             </div>
 
             <div className="p-3 rounded-2xl border" style={{ backgroundColor: t.cardBg, borderColor: t.teal }}>
               <div className="text-[11px] font-bold" style={{ color: t.teal }}>
-                🔵 تجديد (Renewal)
+                {isEn ? '🔵 Renewal Students' : '🔵 تجديد (Renewal)'}
               </div>
               <div className="text-lg font-black tabular-nums mt-0.5" style={{ color: t.teal }}>
                 {(inspectedAgent.renewalStudentsCount || 0).toLocaleString()}{' '}
                 <span className="text-xs font-bold">({inspectedAgent.renewalPct || 0}%)</span>
               </div>
               <div className="text-[11px] font-bold tabular-nums" style={{ color: t.textSecondary }}>
-                {Math.round(inspectedAgent.renewalRev || 0).toLocaleString()} ج • {inspectedAgent.renewalOrdersCount || 0} أوردر
+                {Math.round(inspectedAgent.renewalRev || 0).toLocaleString()} {cur} • {inspectedAgent.renewalOrdersCount || 0} {isEn ? 'ord' : 'أوردر'}
               </div>
             </div>
 
             <div className="p-3 rounded-2xl border" style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder }}>
               <div className="text-[11px] font-bold" style={{ color: t.amber }}>
-                القنوات وطريقة الربط
+                {isEn ? 'Channels & Matching' : 'القنوات وطريقة الربط'}
               </div>
               <div className="text-sm font-black tabular-nums mt-1" style={{ color: t.textPrimary }}>
-                فوري: {inspectedAgent.directFawryCount} • فودافون: {inspectedAgent.directVodaCount}
+                {isEn
+                  ? `Fawry: ${inspectedAgent.directFawryCount} • Voda: ${inspectedAgent.directVodaCount}`
+                  : `فوري: ${inspectedAgent.directFawryCount} • فودافون: ${inspectedAgent.directVodaCount}`}
               </div>
               <div className="text-[11px] font-bold tabular-nums mt-0.5" style={{ color: t.accent }}>
                 Pay: +{inspectedAgent.paymentCodeOrdersCount || 0} • Parent: +{inspectedAgent.parentOrdersCount || 0}
@@ -217,13 +231,15 @@ export default function AgentInspectorModal({
 
             <div className="p-3 rounded-2xl border col-span-2 sm:col-span-1" style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder }}>
               <div className="text-[11px] font-bold" style={{ color: t.textMuted }}>
-                الليدز المسجلة
+                {isEn ? 'Assigned Leads' : 'الليدز المسجلة'}
               </div>
               <div className="text-lg font-black tabular-nums mt-0.5" style={{ color: t.textPrimary }}>
                 {inspectedAgent.totalLeads.toLocaleString()}
               </div>
               <div className="text-[11px] font-bold tabular-nums" style={{ color: t.good }}>
-                مشتركين: {(inspectedAgent.totalUniqueStudents || 0).toLocaleString()} طالب
+                {isEn
+                  ? `Subscribed: ${(inspectedAgent.totalUniqueStudents || 0).toLocaleString()} students`
+                  : `مشتركين: ${(inspectedAgent.totalUniqueStudents || 0).toLocaleString()} طالب`}
               </div>
             </div>
           </div>
@@ -237,10 +253,10 @@ export default function AgentInspectorModal({
             <div className="p-3.5 rounded-2xl border space-y-2.5" style={{ backgroundColor: t.altRowBg, borderColor: t.cardBorder }}>
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold" style={{ color: t.textPrimary }}>
-                  🎯 ميزان الـ New مقابل الـ Renewal
+                  {isEn ? '🎯 New vs Renewal Balance' : '🎯 ميزان الـ New مقابل الـ Renewal'}
                 </span>
                 <span className="text-[11px] font-bold tabular-nums" style={{ color: t.textMuted }}>
-                  ARPU: {(inspectedAgent.overallARPU || 0).toLocaleString()} ج
+                  ARPU: {(inspectedAgent.overallARPU || 0).toLocaleString()} {cur}
                 </span>
               </div>
               <div className="w-full h-2.5 rounded-full overflow-hidden flex" style={{ backgroundColor: t.inputBg }}>
@@ -250,18 +266,22 @@ export default function AgentInspectorModal({
               <div className="grid grid-cols-2 gap-2 text-[11px]">
                 <div className="p-2 rounded-xl border" style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder }}>
                   <div className="font-extrabold" style={{ color: t.good }}>
-                    🟢 جديد: {inspectedAgent.newStudentsCount || 0} طالب
+                    {isEn
+                      ? `🟢 New: ${inspectedAgent.newStudentsCount || 0}`
+                      : `🟢 جديد: ${inspectedAgent.newStudentsCount || 0} طالب`}
                   </div>
                   <div className="tabular-nums mt-0.5" style={{ color: t.textSecondary }}>
-                    متوسط الطالب: {(inspectedAgent.newARPU || 0).toLocaleString()} ج
+                    {isEn ? 'ARPU:' : 'متوسط الطالب:'} {(inspectedAgent.newARPU || 0).toLocaleString()} {cur}
                   </div>
                 </div>
                 <div className="p-2 rounded-xl border" style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder }}>
                   <div className="font-extrabold" style={{ color: t.teal }}>
-                    🔵 تجديد: {inspectedAgent.renewalStudentsCount || 0} طالب
+                    {isEn
+                      ? `🔵 Renewal: ${inspectedAgent.renewalStudentsCount || 0}`
+                      : `🔵 تجديد: ${inspectedAgent.renewalStudentsCount || 0} طالب`}
                   </div>
                   <div className="tabular-nums mt-0.5" style={{ color: t.textSecondary }}>
-                    متوسط الطالب: {(inspectedAgent.renewalARPU || 0).toLocaleString()} ج
+                    {isEn ? 'ARPU:' : 'متوسط الطالب:'} {(inspectedAgent.renewalARPU || 0).toLocaleString()} {cur}
                   </div>
                 </div>
               </div>
@@ -272,18 +292,20 @@ export default function AgentInspectorModal({
               <div className="flex items-center justify-between">
                 <span className="text-xs font-extrabold flex items-center gap-1" style={{ color: t.textPrimary }}>
                   <Package size={14} style={{ color: t.accent }} />
-                  <span>نوع البيع (باقات vs مواد)</span>
+                  <span>{isEn ? 'Sales Mix (Bundles vs Singles)' : 'نوع البيع (باقات vs مواد)'}</span>
                 </span>
                 <span className="text-[11px] font-bold tabular-nums" style={{ color: t.textMuted }}>
-                  AOV: {(inspectedAgent.overallAOV || 0).toLocaleString()} ج
+                  AOV: {(inspectedAgent.overallAOV || 0).toLocaleString()} {cur}
                 </span>
               </div>
               <div className="space-y-1">
                 <div className="flex justify-between text-[11px] font-bold tabular-nums">
                   <span style={{ color: t.accent }}>
-                    📦 باقات: {inspectedAgent.bundleOrdersCount || 0} ({inspectedAgent.bundlePct || 0}%)
+                    📦 {isEn ? 'Bundles:' : 'باقات:'} {inspectedAgent.bundleOrdersCount || 0} ({inspectedAgent.bundlePct || 0}%)
                   </span>
-                  <span style={{ color: t.textSecondary }}>📘 مواد: {inspectedAgent.singleOrdersCount || 0}</span>
+                  <span style={{ color: t.textSecondary }}>
+                    📘 {isEn ? 'Singles:' : 'مواد:'} {inspectedAgent.singleOrdersCount || 0}
+                  </span>
                 </div>
                 <div className="w-full h-2 rounded-full overflow-hidden flex" style={{ backgroundColor: t.inputBg }}>
                   <div style={{ width: `${inspectedAgent.bundlePct || 0}%`, backgroundColor: t.accent }} />
@@ -291,13 +313,17 @@ export default function AgentInspectorModal({
                 </div>
               </div>
               <div className="flex items-center justify-between text-[11px] font-bold tabular-nums">
-                <span style={{ color: t.good }}>🗓️ ترم/سنوي: {inspectedAgent.termOrdersCount || 0} ({inspectedAgent.termPct || 0}%)</span>
-                <span style={{ color: t.textMuted }}>📆 شهري: {inspectedAgent.monthlyOrdersCount || 0}</span>
+                <span style={{ color: t.good }}>
+                  🗓️ {isEn ? 'Term/Year:' : 'ترم/سنوي:'} {inspectedAgent.termOrdersCount || 0} ({inspectedAgent.termPct || 0}%)
+                </span>
+                <span style={{ color: t.textMuted }}>
+                  📆 {isEn ? 'Monthly:' : 'شهري:'} {inspectedAgent.monthlyOrdersCount || 0}
+                </span>
               </div>
               {inspectedAgent.topGrades?.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 pt-1 border-t" style={{ borderColor: t.cardBorder }}>
                   <span className="text-[10px] font-bold" style={{ color: t.textMuted }}>
-                    الصفوف:
+                    {isEn ? 'Top Grades:' : 'الصفوف:'}
                   </span>
                   {inspectedAgent.topGrades.slice(0, 4).map((g) => (
                     <span
@@ -315,34 +341,34 @@ export default function AgentInspectorModal({
             {/* Card 3: Top Subjects & Lead Sources */}
             <div className="p-3.5 rounded-2xl border space-y-2" style={{ backgroundColor: t.altRowBg, borderColor: t.cardBorder }}>
               <div className="text-xs font-extrabold" style={{ color: t.textPrimary }}>
-                ⭐ أكثر ما يبيعه السيلز
+                {isEn ? '⭐ Top Products Sold' : '⭐ أكثر ما يبيعه السيلز'}
               </div>
               {inspectedAgent.topSubjects?.length > 0 ? (
                 <div className="space-y-1">
                   {inspectedAgent.topSubjects.slice(0, 4).map((sub) => (
                     <div
                       key={sub.subject}
-                      className="flex items-center justify-between text-[11px] px-2.5 py-1 rounded-lg"
+                      className="flex items-center justify-between text-[11px] px-2.5 py-1 rounded-lg gap-2"
                       style={{ backgroundColor: t.cardBg }}
                     >
-                      <span className="font-bold truncate ml-2" style={{ color: t.textPrimary }}>
+                      <span className="font-bold truncate" style={{ color: t.textPrimary }}>
                         {sub.isBundle ? '📦' : '📘'} {sub.subject}
                       </span>
                       <span className="font-extrabold shrink-0 tabular-nums" style={{ color: t.good }}>
-                        {sub.orders} ({Math.round(sub.rev).toLocaleString()} ج)
+                        {sub.orders} ({Math.round(sub.rev).toLocaleString()} {cur})
                       </span>
                     </div>
                   ))}
                 </div>
               ) : (
                 <div className="text-xs" style={{ color: t.textMuted }}>
-                  لا توجد اشتراكات في هذه الفترة.
+                  {isEn ? 'No subscriptions in this period.' : 'لا توجد اشتراكات في هذه الفترة.'}
                 </div>
               )}
               {inspectedAgent.topLeadSources?.length > 0 && (
                 <div className="flex flex-wrap items-center gap-1 pt-1 border-t" style={{ borderColor: t.cardBorder }}>
                   <span className="text-[10px] font-bold" style={{ color: t.textMuted }}>
-                    السورسات:
+                    {isEn ? 'Sources:' : 'السورسات:'}
                   </span>
                   {inspectedAgent.topLeadSources.slice(0, 3).map((ls) => (
                     <span
@@ -363,9 +389,9 @@ export default function AgentInspectorModal({
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex flex-wrap items-center gap-1.5">
                 {[
-                  { id: 'students', label: `الطلاب (${(inspectedAgent.studentsList || []).length})`, icon: Users },
-                  { id: 'subscriptions', label: `الاشتراكات (${inspectedAgent.allOrders.length})`, icon: CreditCard },
-                  { id: 'phones', label: `أرقام الليدز (${inspectedAgent.leadPhones.length})`, icon: Phone }
+                  { id: 'students', label: `${isEn ? 'Students' : 'الطلاب'} (${(inspectedAgent.studentsList || []).length})`, icon: Users },
+                  { id: 'subscriptions', label: `${isEn ? 'Subscriptions' : 'الاشتراكات'} (${inspectedAgent.allOrders.length})`, icon: CreditCard },
+                  { id: 'phones', label: `${isEn ? 'Lead Phones' : 'أرقام الليدز'} (${inspectedAgent.leadPhones.length})`, icon: Phone }
                 ].map((tb) => {
                   const Icon = tb.icon;
                   const active = tab === tb.id;
@@ -388,13 +414,17 @@ export default function AgentInspectorModal({
               </div>
 
               <div className="relative w-full sm:w-64">
-                <Search size={14} className="absolute right-3 top-1/2 -translate-y-1/2" style={{ color: t.textMuted }} />
+                <Search
+                  size={14}
+                  className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
+                  style={{ color: t.textMuted }}
+                />
                 <input
                   type="text"
-                  placeholder="بحث برقم أو صف أو مادة..."
+                  placeholder={isEn ? 'Search phone, grade, or subject...' : 'بحث برقم أو صف أو مادة...'}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="w-full pr-9 pl-3 py-1.5 rounded-xl text-xs border focus:outline-none"
+                  className={`w-full ${isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'} py-1.5 rounded-xl text-xs border focus:outline-none`}
                   style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
                 />
               </div>
@@ -406,7 +436,7 @@ export default function AgentInspectorModal({
                   {[
                     {
                       id: 'all',
-                      label: `الكل (${tab === 'students' ? (inspectedAgent.studentsList || []).length : inspectedAgent.allOrders.length})`,
+                      label: `${isEn ? 'All' : 'الكل'} (${tab === 'students' ? (inspectedAgent.studentsList || []).length : inspectedAgent.allOrders.length})`,
                       bg: t.accent
                     },
                     {
@@ -442,11 +472,11 @@ export default function AgentInspectorModal({
               {tab === 'subscriptions' && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[
-                    { id: 'all', label: 'كل القنوات' },
-                    { id: 'Fawry', label: `فوري (${inspectedAgent.directFawryCount})` },
-                    { id: 'Vodafone', label: `فودافون (${inspectedAgent.directVodaCount})` },
+                    { id: 'all', label: isEn ? 'All Channels' : 'كل القنوات' },
+                    { id: 'Fawry', label: `${isEn ? 'Fawry' : 'فوري'} (${inspectedAgent.directFawryCount})` },
+                    { id: 'Vodafone', label: `${isEn ? 'Vodafone' : 'فودافون'} (${inspectedAgent.directVodaCount})` },
                     { id: 'payment_code', label: `PayPhone (${inspectedAgent.paymentCodeOrdersCount || 0})` },
-                    { id: 'parent', label: `ولي أمر (${inspectedAgent.parentOrdersCount})` }
+                    { id: 'parent', label: `${isEn ? 'Parent' : 'ولي أمر'} (${inspectedAgent.parentOrdersCount})` }
                   ].map((f) => (
                     <button
                       key={f.id}
@@ -467,9 +497,9 @@ export default function AgentInspectorModal({
               {tab === 'phones' && (
                 <div className="flex flex-wrap items-center gap-1.5">
                   {[
-                    { id: 'all', label: `الكل (${inspectedAgent.leadPhones.length})` },
-                    { id: 'subscribed', label: `✅ مشترك (${inspectedAgent.leadPhones.filter((p) => p.isSubscribed).length})` },
-                    { id: 'unsubscribed', label: `⏳ غير مشترك (${inspectedAgent.leadPhones.filter((p) => !p.isSubscribed).length})` }
+                    { id: 'all', label: `${isEn ? 'All' : 'الكل'} (${inspectedAgent.leadPhones.length})` },
+                    { id: 'subscribed', label: `✅ ${isEn ? 'Subscribed' : 'مشترك'} (${inspectedAgent.leadPhones.filter((p) => p.isSubscribed).length})` },
+                    { id: 'unsubscribed', label: `⏳ ${isEn ? 'Not Subscribed' : 'غير مشترك'} (${inspectedAgent.leadPhones.filter((p) => !p.isSubscribed).length})` }
                   ].map((f) => (
                     <button
                       key={f.id}
@@ -494,21 +524,21 @@ export default function AgentInspectorModal({
             {tab === 'students' && (
               filteredStudents.length === 0 ? (
                 <div className="py-10 text-center text-sm font-bold" style={{ color: t.textMuted }}>
-                  لا يوجد طلاب مطابقين للفلتر الحالي.
+                  {isEn ? 'No students match the current filter.' : 'لا يوجد طلاب مطابقين للفلتر الحالي.'}
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: t.cardBorder }}>
-                  <table className="w-full text-right border-collapse">
+                  <table className={`w-full ${tableAlign} border-collapse`}>
                     <thead className="text-xs" style={{ backgroundColor: t.tableHeaderBg, color: t.tableHeaderText }}>
                       <tr>
                         <th className="py-3 px-3 font-bold">#</th>
-                        <th className="py-3 px-3 font-bold">النوع</th>
-                        <th className="py-3 px-3 font-bold">رقم الطالب</th>
-                        <th className="py-3 px-3 font-bold">أول دفع تاريخياً</th>
-                        <th className="py-3 px-3 font-bold">الأوردرات</th>
-                        <th className="py-3 px-3 font-bold">إجمالي المدفوع</th>
-                        <th className="py-3 px-3 font-bold">الصف والمواد</th>
-                        <th className="py-3 px-3 font-bold">القناة / السورس</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Type' : 'النوع'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Student Phone' : 'رقم الطالب'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'First Ever Payment' : 'أول دفع تاريخياً'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Orders' : 'الأوردرات'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Total Paid' : 'إجمالي المدفوع'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Grade & Subjects' : 'الصف والمواد'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Channel / Source' : 'القناة / السورس'}</th>
                       </tr>
                     </thead>
                     <tbody className="text-xs md:text-sm">
@@ -533,7 +563,7 @@ export default function AgentInspectorModal({
                                   color: isRen ? t.teal : t.good
                                 }}
                               >
-                                {isRen ? '🔵 تجديد' : '🟢 جديد'}
+                                {isRen ? (isEn ? '🔵 Renewal' : '🔵 تجديد') : isEn ? '🟢 New' : '🟢 جديد'}
                               </span>
                             </td>
                             <td className="py-2.5 px-3 font-mono font-extrabold" style={{ color: t.textPrimary }} dir="ltr">
@@ -547,14 +577,14 @@ export default function AgentInspectorModal({
                             <td className="py-2.5 px-3 font-mono text-xs tabular-nums">
                               <div>{s.firstEverDate}</div>
                               <div className="text-[10px]" style={{ color: t.textMuted }}>
-                                إجمالي تاريخي: {s.totalOrdersAllTime}
+                                {isEn ? 'All-time:' : 'إجمالي تاريخي:'} {s.totalOrdersAllTime}
                               </div>
                             </td>
                             <td className="py-2.5 px-3 font-extrabold tabular-nums" style={{ color: t.textPrimary }}>
                               {s.ordersCount}
                             </td>
                             <td className="py-2.5 px-3 font-extrabold tabular-nums whitespace-nowrap" style={{ color: t.good }}>
-                              {Math.round(s.totalRevenue).toLocaleString()} ج
+                              {Math.round(s.totalRevenue).toLocaleString()} {cur}
                             </td>
                             <td className="py-2.5 px-3">
                               <div className="font-bold text-xs" style={{ color: t.textPrimary }}>
@@ -582,22 +612,22 @@ export default function AgentInspectorModal({
             {tab === 'subscriptions' && (
               filteredSubs.length === 0 ? (
                 <div className="py-10 text-center text-sm font-bold" style={{ color: t.textMuted }}>
-                  لا توجد اشتراكات مطابقة للفلتر الحالي.
+                  {isEn ? 'No subscriptions match the current filter.' : 'لا توجد اشتراكات مطابقة للفلتر الحالي.'}
                 </div>
               ) : (
                 <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: t.cardBorder }}>
-                  <table className="w-full text-right border-collapse">
+                  <table className={`w-full ${tableAlign} border-collapse`}>
                     <thead className="text-xs" style={{ backgroundColor: t.tableHeaderBg, color: t.tableHeaderText }}>
                       <tr>
                         <th className="py-3 px-3 font-bold">#</th>
-                        <th className="py-3 px-3 font-bold">النوع</th>
-                        <th className="py-3 px-3 font-bold">القناة</th>
-                        <th className="py-3 px-3 font-bold">الربط</th>
-                        <th className="py-3 px-3 font-bold">رقم الطالب</th>
-                        <th className="py-3 px-3 font-bold">الصف والباقة</th>
-                        <th className="py-3 px-3 font-bold">المادة</th>
-                        <th className="py-3 px-3 font-bold">المبلغ</th>
-                        <th className="py-3 px-3 font-bold">التاريخ</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Type' : 'النوع'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Channel' : 'القناة'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Match' : 'الربط'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Student Phone' : 'رقم الطالب'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Section & Package' : 'الصف والباقة'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Subject' : 'المادة'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Amount' : 'المبلغ'}</th>
+                        <th className="py-3 px-3 font-bold">{isEn ? 'Date' : 'التاريخ'}</th>
                       </tr>
                     </thead>
                     <tbody className="text-xs md:text-sm">
@@ -623,7 +653,7 @@ export default function AgentInspectorModal({
                                   color: isRen ? t.teal : t.good
                                 }}
                               >
-                                {isRen ? '🔵 تجديد' : '🟢 جديد'}
+                                {isRen ? (isEn ? '🔵 Renewal' : '🔵 تجديد') : isEn ? '🟢 New' : '🟢 جديد'}
                               </span>
                             </td>
                             <td className="py-2.5 px-3">
@@ -634,11 +664,15 @@ export default function AgentInspectorModal({
                                   color: isFawry ? t.amber : t.teal
                                 }}
                               >
-                                {isFawry ? 'فوري' : 'فودافون'}
+                                {isFawry ? (isEn ? 'Fawry' : 'فوري') : isEn ? 'Vodafone' : 'فودافون'}
                               </span>
                             </td>
                             <td className="py-2.5 px-3 text-xs font-bold" style={{ color: o.isParentMatch ? t.accent : t.good }}>
-                              {o.isParentMatch ? 'ولي أمر' : o.isPaymentCodeMatch ? 'رقم دفع' : 'مباشر'}
+                              {o.isParentMatch
+                                ? isEn ? 'Parent' : 'ولي أمر'
+                                : o.isPaymentCodeMatch
+                                ? isEn ? 'PayPhone' : 'رقم دفع'
+                                : isEn ? 'Direct' : 'مباشر'}
                             </td>
                             <td className="py-2.5 px-3 font-mono font-bold" style={{ color: t.textPrimary }} dir="ltr">
                               {o.phone}
@@ -646,13 +680,13 @@ export default function AgentInspectorModal({
                             <td className="py-2.5 px-3 font-semibold" style={{ color: t.textPrimary }}>{o.studentName}</td>
                             <td className="py-2.5 px-3">{o.subject}</td>
                             <td className="py-2.5 px-3 font-extrabold tabular-nums whitespace-nowrap" style={{ color: t.good }}>
-                              {Math.round(o.amount).toLocaleString()} ج
+                              {Math.round(o.amount).toLocaleString()} {cur}
                             </td>
                             <td className="py-2.5 px-3 font-mono text-xs whitespace-nowrap">
                               <div>{o.date}</div>
                               {o.firstEverDate && o.firstEverDate !== '-' && (
                                 <div className="text-[10px]" style={{ color: isRen ? t.teal : t.textMuted }}>
-                                  أول دفع: {o.firstEverDate}
+                                  {isEn ? 'First:' : 'أول دفع:'} {o.firstEverDate}
                                 </div>
                               )}
                             </td>
@@ -668,20 +702,20 @@ export default function AgentInspectorModal({
             {tab === 'phones' && (
               filteredPhones.length === 0 ? (
                 <div className="py-10 text-center text-sm font-bold" style={{ color: t.textMuted }}>
-                  لا توجد أرقام مطابقة للفلتر الحالي.
+                  {isEn ? 'No phone numbers match the current filter.' : 'لا توجد أرقام مطابقة للفلتر الحالي.'}
                 </div>
               ) : (
                 <div className="space-y-3">
                   <div className="overflow-x-auto rounded-2xl border" style={{ borderColor: t.cardBorder }}>
-                    <table className="w-full text-right border-collapse">
+                    <table className={`w-full ${tableAlign} border-collapse`}>
                       <thead className="text-xs" style={{ backgroundColor: t.tableHeaderBg, color: t.tableHeaderText }}>
                         <tr>
                           <th className="py-3 px-4 font-bold">#</th>
-                          <th className="py-3 px-4 font-bold">رقم الهاتف المسجل</th>
-                          <th className="py-3 px-4 font-bold">الحالة</th>
-                          <th className="py-3 px-4 font-bold">القنوات</th>
-                          <th className="py-3 px-4 font-bold">عدد الاشتراكات</th>
-                          <th className="py-3 px-4 font-bold">إجمالي المدفوع</th>
+                          <th className="py-3 px-4 font-bold">{isEn ? 'Registered Phone' : 'رقم الهاتف المسجل'}</th>
+                          <th className="py-3 px-4 font-bold">{isEn ? 'Status' : 'الحالة'}</th>
+                          <th className="py-3 px-4 font-bold">{isEn ? 'Channels' : 'القنوات'}</th>
+                          <th className="py-3 px-4 font-bold">{isEn ? 'Orders' : 'عدد الاشتراكات'}</th>
+                          <th className="py-3 px-4 font-bold">{isEn ? 'Total Paid' : 'إجمالي المدفوع'}</th>
                         </tr>
                       </thead>
                       <tbody className="text-xs md:text-sm">
@@ -708,7 +742,9 @@ export default function AgentInspectorModal({
                                     color: p.isSubscribed ? t.good : t.textMuted
                                   }}
                                 >
-                                  {p.isSubscribed ? '✅ مشترك' : 'غير مشترك'}
+                                  {p.isSubscribed
+                                    ? isEn ? '✅ Subscribed' : '✅ مشترك'
+                                    : isEn ? 'Not Subscribed' : 'غير مشترك'}
                                 </span>
                                 {p.isSubscribed && p.studentType && (
                                   <span
@@ -718,7 +754,9 @@ export default function AgentInspectorModal({
                                       color: p.studentType === 'renewal' ? t.teal : t.good
                                     }}
                                   >
-                                    {p.studentType === 'renewal' ? '🔵 تجديد' : '🟢 جديد'}
+                                    {p.studentType === 'renewal'
+                                      ? isEn ? '🔵 Renewal' : '🔵 تجديد'
+                                      : isEn ? '🟢 New' : '🟢 جديد'}
                                   </span>
                                 )}
                               </div>
@@ -726,7 +764,7 @@ export default function AgentInspectorModal({
                             <td className="py-2.5 px-4 font-bold" style={{ color: t.accent }}>{p.sources}</td>
                             <td className="py-2.5 px-4 font-bold tabular-nums" style={{ color: t.textPrimary }}>{p.ordersCount}</td>
                             <td className="py-2.5 px-4 font-extrabold tabular-nums" style={{ color: p.totalRevenue > 0 ? t.good : t.textMuted }}>
-                              {Math.round(p.totalRevenue).toLocaleString()} ج
+                              {Math.round(p.totalRevenue).toLocaleString()} {cur}
                             </td>
                           </tr>
                         ))}
@@ -740,7 +778,9 @@ export default function AgentInspectorModal({
                         className="px-4 py-2 rounded-xl text-xs font-extrabold border cursor-pointer"
                         style={{ backgroundColor: t.appliedBg, borderColor: t.accent, color: t.accent }}
                       >
-                        عرض المزيد ({phoneLimit.toLocaleString()} من {filteredPhones.length.toLocaleString()})
+                        {isEn
+                          ? `Show more (${phoneLimit.toLocaleString()} of ${filteredPhones.length.toLocaleString()})`
+                          : `عرض المزيد (${phoneLimit.toLocaleString()} من ${filteredPhones.length.toLocaleString()})`}
                       </button>
                     </div>
                   )}

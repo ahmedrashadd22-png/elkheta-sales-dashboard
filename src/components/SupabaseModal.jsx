@@ -7,7 +7,8 @@ import {
   saveCloudDb
 } from '../cloudEngine';
 
-export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }) {
+export default function SupabaseModal({ open, onClose, t, lang = 'ar', cloudDb, onConnected }) {
+  const isEn = lang === 'en';
   const [url, setUrl] = useState('');
   const [anonKey, setAnonKey] = useState('');
   const [bucket, setBucket] = useState('elkheta-sales-db');
@@ -34,10 +35,15 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
       const res = await testSupabaseConnection({ url, anonKey, bucket });
       setStatusMsg({
         type: 'ok',
-        text: `الاتصال ناجح! تم الوصول للـ Bucket "${bucket}" (${res.filesCount} ملفات موجودة).`
+        text: isEn
+          ? `Connected! Bucket "${bucket}" is accessible (${res.filesCount} files found).`
+          : `الاتصال ناجح! تم الوصول للـ Bucket "${bucket}" (${res.filesCount} ملفات موجودة).`
       });
     } catch (err) {
-      setStatusMsg({ type: 'err', text: err.message || 'فشل الاتصال بـ Supabase.' });
+      setStatusMsg({
+        type: 'err',
+        text: err.message || (isEn ? 'Failed to connect to Supabase.' : 'فشل الاتصال بـ Supabase.')
+      });
     } finally {
       setTesting(false);
     }
@@ -55,12 +61,19 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
       setStatusMsg({
         type: 'ok',
         text: pushLocalData
-          ? 'تم الربط ورفع الداتا الحالية إلى Supabase بنجاح!'
+          ? isEn
+            ? 'Connected and uploaded current local data to Supabase!'
+            : 'تم الربط ورفع الداتا الحالية إلى Supabase بنجاح!'
+          : isEn
+          ? 'Saved Supabase settings — loading cloud database...'
           : 'تم حفظ إعدادات Supabase وجاري تحميل الداتا السحابية...'
       });
       if (onConnected) await onConnected();
     } catch (err) {
-      setStatusMsg({ type: 'err', text: err.message || 'حدث خطأ أثناء الحفظ.' });
+      setStatusMsg({
+        type: 'err',
+        text: err.message || (isEn ? 'An error occurred while saving.' : 'حدث خطأ أثناء الحفظ.')
+      });
     } finally {
       setSyncing(false);
     }
@@ -70,7 +83,12 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
     saveSupabaseConfig({ url: '', anonKey: '', bucket: 'elkheta-sales-db' });
     setUrl('');
     setAnonKey('');
-    setStatusMsg({ type: 'ok', text: 'تم فصل Supabase والعودة لوضع التخزين المحلي.' });
+    setStatusMsg({
+      type: 'ok',
+      text: isEn
+        ? 'Disconnected Supabase — switched back to local storage.'
+        : 'تم فصل Supabase والعودة لوضع التخزين المحلي.'
+    });
     if (onConnected) await onConnected();
   };
 
@@ -78,7 +96,7 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
     <div
       onClick={onClose}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/55 backdrop-blur-xs"
-      dir="rtl"
+      dir={isEn ? 'ltr' : 'rtl'}
     >
       <div
         onClick={(e) => e.stopPropagation()}
@@ -94,9 +112,13 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
               <Cloud size={20} />
             </div>
             <div>
-              <h2 className="text-base font-black">ربط قاعدة البيانات السحابية (Supabase)</h2>
+              <h2 className="text-base font-black">
+                {isEn ? 'Cloud Database Connection (Supabase)' : 'ربط قاعدة البيانات السحابية (Supabase)'}
+              </h2>
               <p className="text-[11px] font-semibold" style={{ color: t.textSecondary }}>
-                اربط مشروعك على Supabase Storage عشان الداتا تشتغل أونلاين على كل الأجهزة
+                {isEn
+                  ? 'Connect your Supabase Storage bucket to sync data across all devices'
+                  : 'اربط مشروعك على Supabase Storage عشان الداتا تشتغل أونلاين على كل الأجهزة'}
               </p>
             </div>
           </div>
@@ -162,11 +184,21 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
             style={{ backgroundColor: t.altRowBg, borderColor: t.cardBorder, color: t.textSecondary }}
           >
             <div className="font-extrabold" style={{ color: t.textPrimary }}>
-              خطوات التجهيز على Supabase (دقيقة واحدة):
+              {isEn ? 'Quick Supabase Setup (1 minute):' : 'خطوات التجهيز على Supabase (دقيقة واحدة):'}
             </div>
-            <div>1. أنشئ مشروع مجاني على supabase.com وانسخ Project URL و Anon Key من Project Settings ← API.</div>
-            <div>2. من Storage أنشئ Bucket باسم <code className="font-mono font-bold">elkheta-sales-db</code> وفعّل سياسة القراءة والكتابة (Policies).</div>
-            <div>3. لو هترفع على GitHub Pages، حط نفس المتغيرات في GitHub Secrets عشان تشتغل تلقائياً على كل الأجهزة.</div>
+            {isEn ? (
+              <>
+                <div>1. Create a free project on supabase.com and copy Project URL &amp; Anon Key from Project Settings → API.</div>
+                <div>2. Under Storage, create a bucket named <code className="font-mono font-bold">elkheta-sales-db</code> and enable read/write policies.</div>
+                <div>3. For GitHub Pages, add the same variables in GitHub Actions Variables so all devices connect automatically.</div>
+              </>
+            ) : (
+              <>
+                <div>1. أنشئ مشروع مجاني على supabase.com وانسخ Project URL و Anon Key من Project Settings ← API.</div>
+                <div>2. من Storage أنشئ Bucket باسم <code className="font-mono font-bold">elkheta-sales-db</code> وفعّل سياسة القراءة والكتابة (Policies).</div>
+                <div>3. لو هترفع على GitHub Pages، حط نفس المتغيرات في GitHub Secrets/Variables عشان تشتغل تلقائياً على كل الأجهزة.</div>
+              </>
+            )}
           </div>
 
           {statusMsg && (
@@ -193,7 +225,7 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
                 style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
               >
                 {testing && <Loader2 size={13} className="animate-spin" />}
-                <span>اختبار الاتصال</span>
+                <span>{isEn ? 'Test Connection' : 'اختبار الاتصال'}</span>
               </button>
               {getSupabaseConfig().url && (
                 <button
@@ -203,7 +235,7 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
                   style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.berry }}
                 >
                   <Unplug size={13} />
-                  <span>فصل</span>
+                  <span>{isEn ? 'Disconnect' : 'فصل'}</span>
                 </button>
               )}
             </div>
@@ -217,7 +249,7 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
                 style={{ backgroundColor: t.good, color: '#FDFBF7' }}
               >
                 {syncing && <Loader2 size={13} className="animate-spin" />}
-                <span>حفظ وسحب الداتا</span>
+                <span>{isEn ? 'Save & Pull' : 'حفظ وسحب الداتا'}</span>
               </button>
               <button
                 type="button"
@@ -227,7 +259,7 @@ export default function SupabaseModal({ open, onClose, t, cloudDb, onConnected }
                 style={{ backgroundColor: t.accent, color: '#FDFBF7' }}
               >
                 <UploadCloud size={14} />
-                <span>حفظ ورفع الداتا الحالية</span>
+                <span>{isEn ? 'Save & Push Local' : 'حفظ ورفع الداتا الحالية'}</span>
               </button>
             </div>
           </div>

@@ -37,7 +37,9 @@ import {
   saveCloudDb
 } from './cloudEngine';
 
-export default function ProductIntelligencePage({ cloudDb, theme: t }) {
+export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar' }) {
+  const isEn = lang === 'en';
+  const cur = isEn ? 'EGP' : 'ج';
   const [isolatedDb, setIsolatedDb] = useState(null);
   const [selectedGrade, setSelectedGrade] = useState('ALL');
   const [startDate, setStartDate] = useState('');
@@ -1038,7 +1040,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
   const longTermPct = Math.round(((s.termPct || 0) + (s.yearOnlyPct || 0) + (s.quarterPct || 0)) * 10) / 10;
 
   return (
-    <div className="space-y-5" dir="rtl">
+    <div className="space-y-5" dir={isEn ? 'ltr' : 'rtl'}>
       {/* Floating Hover Explanation Tooltip */}
       {tooltipsEnabled && hoverInfo && (
         <div
@@ -1050,10 +1052,10 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
             width: '340px',
             maxWidth: '92vw'
           }}
-          dir="rtl"
+          dir={isEn ? 'ltr' : 'rtl'}
         >
           <div
-            className="p-4 rounded-2xl border-2 shadow-2xl space-y-2 text-right"
+            className={`p-4 rounded-2xl border-2 shadow-2xl space-y-2 ${isEn ? 'text-left' : 'text-right'}`}
             style={{
               backgroundColor: t.cardBg,
               borderColor: t.accent,
@@ -1075,12 +1077,12 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
                 className="p-2 rounded-xl text-[11px] font-bold border"
                 style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.good }}
               >
-                📐 المعادلة: {hoverInfo.formula}
+                📐 {isEn ? 'Formula:' : 'المعادلة:'} {hoverInfo.formula}
               </div>
             )}
             {hoverInfo.example && (
               <div className="text-[11px] font-semibold" style={{ color: t.amber }}>
-                📌 مثال: {hoverInfo.example}
+                📌 {isEn ? 'Example:' : 'مثال:'} {hoverInfo.example}
               </div>
             )}
           </div>
@@ -1105,10 +1107,14 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
             </div>
             <div>
               <h2 className="text-lg md:text-2xl font-extrabold" style={{ color: t.textPrimary }}>
-                تحليل المواد والباقات وسلوك الاشتراكات (Product & Cross-Sell)
+                {isEn
+                  ? 'Product Trends, Bundles & Cross-Sell Intelligence'
+                  : 'تحليل المواد والباقات وسلوك الاشتراكات (Product & Cross-Sell)'}
               </h2>
               <p className="text-xs md:text-sm mt-0.5 font-medium" style={{ color: t.textSecondary }}>
-                حط الماوس على أي كارت أو عمود في الجدول هيظهرلك شرح الحسبة ومعناها بالتفصيل 💡
+                {isEn
+                  ? 'Hover over any KPI card or column header to view its exact formula & explanation 💡'
+                  : 'حط الماوس على أي كارت أو عمود في الجدول هيظهرلك شرح الحسبة ومعناها بالتفصيل 💡'}
               </p>
             </div>
           </div>
@@ -1128,7 +1134,15 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
               }}
             >
               <HelpCircle size={15} />
-              <span>{tooltipsEnabled ? '💡 شرح الأرقام بالماوس: مفعل' : '💡 شرح الأرقام بالماوس: متوقف'}</span>
+              <span>
+                {isEn
+                  ? tooltipsEnabled
+                    ? '💡 Hover Tooltips: ON'
+                    : '💡 Hover Tooltips: OFF'
+                  : tooltipsEnabled
+                  ? '💡 شرح الأرقام بالماوس: مفعل'
+                  : '💡 شرح الأرقام بالماوس: متوقف'}
+              </span>
             </button>
 
             <button
@@ -1141,7 +1155,9 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
               }}
             >
               <Download size={17} />
-              <span>تحميل التقرير الشامل المنسق (7 شيتات Excel)</span>
+              <span>
+                {isEn ? 'Download Full Excel Report (7 Sheets)' : 'تحميل التقرير الشامل المنسق (7 شيتات Excel)'}
+              </span>
             </button>
           </div>
         </div>
@@ -1152,8 +1168,8 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
           style={{ borderColor: t.cardBorder }}
         >
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-extrabold ml-1" style={{ color: t.textSecondary }}>
-              📅 الفترة الزمنية:
+            <span className={`text-xs font-extrabold ${isEn ? 'mr-1' : 'ml-1'}`} style={{ color: t.textSecondary }}>
+              📅 {isEn ? 'Period:' : 'الفترة الزمنية:'}
             </span>
             <button
               type="button"
@@ -1168,7 +1184,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
                 color: !startDate && !endDate ? '#FCF9F6' : t.textPrimary
               }}
             >
-              كل الفترات (الشيت كامل)
+              {isEn ? 'All Time (Full Sheet)' : 'كل الفترات (الشيت كامل)'}
             </button>
             {(() => {
               const rows = Array.isArray(activeDb?.intel_payments) ? activeDb.intel_payments : [];
@@ -1189,7 +1205,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
                   const sMS = String(sM).padStart(2, '0');
                   const eMS = String(eM).padStart(2, '0');
                   cycMap.set(key, {
-                    label: `شهر ${eM} (21/${sMS} ➔ 20/${eMS})`,
+                    label: isEn ? `Month ${eM} (21/${sMS} → 20/${eMS})` : `شهر ${eM} (21/${sMS} ➔ 20/${eMS})`,
                     s: `${sY}-${sMS}-21`,
                     e: `${eY}-${eMS}-20`
                   });
@@ -1201,8 +1217,8 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
                       .sort((a, b) => b[0].localeCompare(a[0]))
                       .map(([, v]) => v)
                   : [
-                      { label: 'شهر 12 (21/11 ➔ 20/12)', s: '2026-11-21', e: '2026-12-20' },
-                      { label: 'شهر 11 (21/10 ➔ 20/11)', s: '2026-10-21', e: '2026-11-20' }
+                      { label: isEn ? 'Month 12 (21/11 → 20/12)' : 'شهر 12 (21/11 ➔ 20/12)', s: '2026-11-21', e: '2026-12-20' },
+                      { label: isEn ? 'Month 11 (21/10 → 20/11)' : 'شهر 11 (21/10 ➔ 20/11)', s: '2026-10-21', e: '2026-11-20' }
                     ];
               return list;
             })().map((m) => {
@@ -1229,7 +1245,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold" style={{ color: t.textMuted }}>من:</span>
+            <span className="font-bold" style={{ color: t.textMuted }}>{isEn ? 'From:' : 'من:'}</span>
             <input
               type="date"
               value={startDate}
@@ -1237,7 +1253,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
               className="rounded-xl px-2.5 py-1.5 border font-bold"
               style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
             />
-            <span className="font-bold" style={{ color: t.textMuted }}>إلى:</span>
+            <span className="font-bold" style={{ color: t.textMuted }}>{isEn ? 'To:' : 'إلى:'}</span>
             <input
               type="date"
               value={endDate}
@@ -1250,8 +1266,8 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
 
         {/* Row 2: Grade Pills */}
         <div className="pt-3 border-t flex flex-wrap items-center gap-1.5" style={{ borderColor: t.cardBorder }}>
-          <span className="text-xs font-extrabold ml-1" style={{ color: t.textSecondary }}>
-            🎓 السنة الدراسية:
+          <span className={`text-xs font-extrabold ${isEn ? 'mr-1' : 'ml-1'}`} style={{ color: t.textSecondary }}>
+            🎓 {isEn ? 'Grade:' : 'السنة الدراسية:'}
           </span>
           <button
             onClick={() => setSelectedGrade('ALL')}
@@ -1262,7 +1278,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
               color: selectedGrade === 'ALL' ? '#FCF9F6' : t.textPrimary
             }}
           >
-            كل السنين الدراسية
+            {isEn ? 'All Grades' : 'كل السنين الدراسية'}
           </button>
           {['M3', 'M2', 'M1', 'S1', 'S2', 'S3', 'J6', 'J5', 'J4'].map((g) => (
             <button
@@ -1275,7 +1291,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
                 color: selectedGrade === g ? '#FCF9F6' : t.textSecondary
               }}
             >
-              {GRADE_META[g]?.label || g}
+              {isEn ? g : GRADE_META[g]?.label || g}
             </button>
           ))}
         </div>
@@ -1288,10 +1304,14 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
         {/* Card 1: Total Students & Revenue */}
         <div
           {...getTipProps(
-            'إجمالي الطلاب المشتركين والإيراد',
-            'عدد الطلاب الفريدين (بدون تكرار رقم التليفون حتى لو اشترى أكتر من مادة) وإجمالي المبالغ المدفوعة وعدد عمليات الدفع في الفترة المحددة.',
-            'طالب فريد = رقم تليفون مميز له عملية دفع ناجحة أو أكثر',
-            `عندك ${s.totalUniqueStudents.toLocaleString()} طالب دفعوا ${s.totalTransactions.toLocaleString()} عملية بإجمالي ${fmtInt(s.totalRevenue)} ج`
+            isEn ? 'Total Unique Students & Revenue' : 'إجمالي الطلاب المشتركين والإيراد',
+            isEn
+              ? 'Unique paying students (deduplicated by phone even if they bought multiple subjects), total paid revenue, and total orders.'
+              : 'عدد الطلاب الفريدين (بدون تكرار رقم التليفون حتى لو اشترى أكتر من مادة) وإجمالي المبالغ المدفوعة وعدد عمليات الدفع في الفترة المحددة.',
+            isEn ? 'Unique student = distinct phone with ≥ 1 paid order' : 'طالب فريد = رقم تليفون مميز له عملية دفع ناجحة أو أكثر',
+            isEn
+              ? `${s.totalUniqueStudents.toLocaleString()} students • ${s.totalTransactions.toLocaleString()} orders • ${fmtInt(s.totalRevenue)} EGP`
+              : `عندك ${s.totalUniqueStudents.toLocaleString()} طالب دفعوا ${s.totalTransactions.toLocaleString()} عملية بإجمالي ${fmtInt(s.totalRevenue)} ج`
           )}
           className="p-5 rounded-[24px] border flex flex-col justify-between cursor-help"
           style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
@@ -1299,14 +1319,16 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
           <div className="flex items-start justify-between">
             <div>
               <span className="text-xs font-extrabold flex items-center gap-1" style={{ color: t.textSecondary }}>
-                <span>إجمالي الطلاب المشتركين</span>
+                <span>{isEn ? 'Total Subscribed Students' : 'إجمالي الطلاب المشتركين'}</span>
                 {tooltipsEnabled && <HelpCircle size={13} style={{ color: t.accent }} />}
               </span>
               <div className="flex items-baseline gap-2 mt-2">
                 <span className="text-3xl font-extrabold" style={{ color: t.textPrimary }}>
                   {s.totalUniqueStudents.toLocaleString()}
                 </span>
-                <span className="text-xs font-bold" style={{ color: t.textMuted }}>طالب فريد</span>
+                <span className="text-xs font-bold" style={{ color: t.textMuted }}>
+                  {isEn ? 'unique' : 'طالب فريد'}
+                </span>
               </div>
             </div>
             <div className="p-2.5 rounded-xl" style={{ backgroundColor: t.accentSoft, color: t.accent }}>
@@ -1316,12 +1338,18 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
 
           <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t" style={{ borderColor: t.cardBorder }}>
             <div className="p-2 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-              <span className="text-[10px] font-bold block" style={{ color: t.textMuted }}>إجمالي الإيراد</span>
-              <span className="text-sm font-extrabold" style={{ color: t.good }}>{fmtInt(s.totalRevenue)} ج</span>
+              <span className="text-[10px] font-bold block" style={{ color: t.textMuted }}>
+                {isEn ? 'Total Revenue' : 'إجمالي الإيراد'}
+              </span>
+              <span className="text-sm font-extrabold" style={{ color: t.good }}>{fmtInt(s.totalRevenue)} {cur}</span>
             </div>
             <div className="p-2 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-              <span className="text-[10px] font-bold block" style={{ color: t.textMuted }}>عدد الاشتراكات</span>
-              <span className="text-sm font-extrabold" style={{ color: t.textPrimary }}>{s.totalTransactions.toLocaleString()} عملية</span>
+              <span className="text-[10px] font-bold block" style={{ color: t.textMuted }}>
+                {isEn ? 'Total Orders' : 'عدد الاشتراكات'}
+              </span>
+              <span className="text-sm font-extrabold" style={{ color: t.textPrimary }}>
+                {s.totalTransactions.toLocaleString()} {isEn ? 'ord' : 'عملية'}
+              </span>
             </div>
           </div>
         </div>
@@ -1329,10 +1357,14 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
         {/* Card 2: ARPU & AOV */}
         <div
           {...getTipProps(
-            'متوسط فاتورة الطالب (ARPU) vs متوسط الأوردر (AOV)',
-            'ARPU هو إجمالي اللي بيدفعه الطالب الواحد في كل اشتراكاته، أما AOV فهو متوسط قيمة عملية الدفع الواحدة.',
-            'ARPU = إجمالي الإيراد ÷ عدد الطلاب الفريدين | AOV = إجمالي الإيراد ÷ عدد العمليات',
-            `الطالب بيدفع في المتوسط ${fmtInt(s.avgRevenuePerStudent)} ج، ومتوسط العملية الواحدة ${fmtInt(s.avgOrderValue)} ج`
+            isEn ? 'ARPU vs AOV' : 'متوسط فاتورة الطالب (ARPU) vs متوسط الأوردر (AOV)',
+            isEn
+              ? 'ARPU is total revenue per unique student across all their orders. AOV is average amount per single payment.'
+              : 'ARPU هو إجمالي اللي بيدفعه الطالب الواحد في كل اشتراكاته، أما AOV فهو متوسط قيمة عملية الدفع الواحدة.',
+            'ARPU = Revenue ÷ Unique Students | AOV = Revenue ÷ Orders',
+            isEn
+              ? `Avg student pays ${fmtInt(s.avgRevenuePerStudent)} EGP • Avg order ${fmtInt(s.avgOrderValue)} EGP`
+              : `الطالب بيدفع في المتوسط ${fmtInt(s.avgRevenuePerStudent)} ج، ومتوسط العملية الواحدة ${fmtInt(s.avgOrderValue)} ج`
           )}
           className="p-5 rounded-[24px] border flex flex-col justify-between cursor-help"
           style={{ backgroundColor: t.cardBg, borderColor: t.good, boxShadow: t.shadow }}
@@ -1340,14 +1372,16 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
           <div className="flex items-start justify-between">
             <div>
               <span className="text-xs font-extrabold flex items-center gap-1" style={{ color: t.good }}>
-                <span>متوسط فاتورة الطالب (ARPU)</span>
+                <span>{isEn ? 'Avg Revenue / Student (ARPU)' : 'متوسط فاتورة الطالب (ARPU)'}</span>
                 {tooltipsEnabled && <HelpCircle size={13} style={{ color: t.good }} />}
               </span>
               <div className="flex items-baseline gap-2 mt-2">
                 <span className="text-3xl font-extrabold" style={{ color: t.good }}>
                   {fmtInt(s.avgRevenuePerStudent)}
                 </span>
-                <span className="text-xs font-bold" style={{ color: t.textSecondary }}>جنيه / طالب</span>
+                <span className="text-xs font-bold" style={{ color: t.textSecondary }}>
+                  {isEn ? 'EGP / student' : 'جنيه / طالب'}
+                </span>
               </div>
             </div>
             <div className="p-2.5 rounded-xl" style={{ backgroundColor: t.goodSoft, color: t.good }}>
@@ -1357,12 +1391,18 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
 
           <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t" style={{ borderColor: t.cardBorder }}>
             <div className="p-2 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-              <span className="text-[10px] font-bold block" style={{ color: t.textMuted }}>متوسط الأوردر (AOV)</span>
-              <span className="text-sm font-extrabold" style={{ color: t.textPrimary }}>{fmtInt(s.avgOrderValue)} ج</span>
+              <span className="text-[10px] font-bold block" style={{ color: t.textMuted }}>
+                {isEn ? 'Avg Order (AOV)' : 'متوسط الأوردر (AOV)'}
+              </span>
+              <span className="text-sm font-extrabold" style={{ color: t.textPrimary }}>{fmtInt(s.avgOrderValue)} {cur}</span>
             </div>
             <div className="p-2 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-              <span className="text-[10px] font-bold block" style={{ color: t.textMuted }}>متوسط سلة الطالب</span>
-              <span className="text-sm font-extrabold" style={{ color: t.accent }}>{s.avgBasketSize} مادة/طالب</span>
+              <span className="text-[10px] font-bold block" style={{ color: t.textMuted }}>
+                {isEn ? 'Avg Basket Size' : 'متوسط سلة الطالب'}
+              </span>
+              <span className="text-sm font-extrabold" style={{ color: t.accent }}>
+                {s.avgBasketSize} {isEn ? 'items/stu' : 'مادة/طالب'}
+              </span>
             </div>
           </div>
         </div>
@@ -1370,10 +1410,14 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
         {/* Card 3: Bundles vs Single Subjects */}
         <div
           {...getTipProps(
-            'الباقات الشاملة مقابل المواد الفردية',
-            'بيوضح نسبة الاشتراكات اللي كانت باقة شاملة (كل المواد أو باكيدج) مقابل اللي اشتروا مادة فردية لوحدها.',
-            'نسبة الباقات = (عمليات الباقات ÷ إجمالي العمليات) × 100',
-            `الباقات الشاملة تمثل ${s.bundlePct}% من العمليات بإيراد ${fmtInt(s.bundleRev)} ج`
+            isEn ? 'Full Bundles vs Single Subjects' : 'الباقات الشاملة مقابل المواد الفردية',
+            isEn
+              ? 'Share of subscriptions that were full all-subject bundles vs single subject purchases.'
+              : 'بيوضح نسبة الاشتراكات اللي كانت باقة شاملة (كل المواد أو باكيدج) مقابل اللي اشتروا مادة فردية لوحدها.',
+            isEn ? 'Bundle % = (Bundle Orders ÷ Total Orders) × 100' : 'نسبة الباقات = (عمليات الباقات ÷ إجمالي العمليات) × 100',
+            isEn
+              ? `Bundles represent ${s.bundlePct}% (${fmtInt(s.bundleRev)} EGP)`
+              : `الباقات الشاملة تمثل ${s.bundlePct}% من العمليات بإيراد ${fmtInt(s.bundleRev)} ج`
           )}
           className="p-5 rounded-[24px] border flex flex-col justify-between cursor-help"
           style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
@@ -1381,11 +1425,11 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold flex items-center gap-1" style={{ color: t.textSecondary }}>
-                <span>الباقات الشاملة vs المواد الفردية</span>
+                <span>{isEn ? 'Bundles vs Single Subjects' : 'الباقات الشاملة vs المواد الفردية'}</span>
                 {tooltipsEnabled && <HelpCircle size={13} style={{ color: t.accent }} />}
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold" style={{ backgroundColor: t.accentSoft, color: t.accent }}>
-                {s.bundlePct}% باقات
+                {s.bundlePct}% {isEn ? 'bundles' : 'باقات'}
               </span>
             </div>
 
@@ -1397,14 +1441,22 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
 
           <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t" style={{ borderColor: t.cardBorder }}>
             <div className="p-2 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-              <span className="text-[10px] font-bold block" style={{ color: t.good }}>📦 باقات شاملة ({s.bundlePct}%)</span>
-              <span className="text-sm font-extrabold block" style={{ color: t.textPrimary }}>{s.bundleOrders.toLocaleString()} عملية</span>
-              <span className="text-[11px] font-bold" style={{ color: t.good }}>{fmtInt(s.bundleRev)} ج</span>
+              <span className="text-[10px] font-bold block" style={{ color: t.good }}>
+                📦 {isEn ? 'Bundles' : 'باقات شاملة'} ({s.bundlePct}%)
+              </span>
+              <span className="text-sm font-extrabold block" style={{ color: t.textPrimary }}>
+                {s.bundleOrders.toLocaleString()} {isEn ? 'ord' : 'عملية'}
+              </span>
+              <span className="text-[11px] font-bold" style={{ color: t.good }}>{fmtInt(s.bundleRev)} {cur}</span>
             </div>
             <div className="p-2 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-              <span className="text-[10px] font-bold block" style={{ color: t.accent }}>📘 مواد فردية ({s.singlePct}%)</span>
-              <span className="text-sm font-extrabold block" style={{ color: t.textPrimary }}>{s.singleOrders.toLocaleString()} عملية</span>
-              <span className="text-[11px] font-bold" style={{ color: t.accent }}>{fmtInt(s.singleRev)} ج</span>
+              <span className="text-[10px] font-bold block" style={{ color: t.accent }}>
+                📘 {isEn ? 'Singles' : 'مواد فردية'} ({s.singlePct}%)
+              </span>
+              <span className="text-sm font-extrabold block" style={{ color: t.textPrimary }}>
+                {s.singleOrders.toLocaleString()} {isEn ? 'ord' : 'عملية'}
+              </span>
+              <span className="text-[11px] font-bold" style={{ color: t.accent }}>{fmtInt(s.singleRev)} {cur}</span>
             </div>
           </div>
         </div>
@@ -1412,10 +1464,14 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
         {/* Card 4: Term & Annual vs Monthly */}
         <div
           {...getTipProps(
-            'اشتراكات الترم والسنوي مقابل الشهري',
-            'بيقارن بين الطلاب اللي اشتركوا باقة طويلة (ترم كامل أو سنة كاملة) مقابل اللي اشتركوا باقة شهرية فقط.',
-            'نسبة الترم والسنوي = (عمليات الترم والسنوي ÷ إجمالي العمليات) × 100',
-            `اشتراكات الترم والسنوي تمثل ${longTermPct}% بإيراد ${fmtInt(longTermRev)} ج`
+            isEn ? 'Term & Annual vs Monthly' : 'اشتراكات الترم والسنوي مقابل الشهري',
+            isEn
+              ? 'Compares long-term packages (Term / Year / Quarter) against Monthly subscriptions.'
+              : 'بيقارن بين الطلاب اللي اشتركوا باقة طويلة (ترم كامل أو سنة كاملة) مقابل اللي اشتركوا باقة شهرية فقط.',
+            isEn ? 'Long-Term % = (Long-Term Orders ÷ Total Orders) × 100' : 'نسبة الترم والسنوي = (عمليات الترم والسنوي ÷ إجمالي العمليات) × 100',
+            isEn
+              ? `Long-term accounts for ${longTermPct}% (${fmtInt(longTermRev)} EGP)`
+              : `اشتراكات الترم والسنوي تمثل ${longTermPct}% بإيراد ${fmtInt(longTermRev)} ج`
           )}
           className="p-5 rounded-[24px] border flex flex-col justify-between cursor-help"
           style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
@@ -1423,11 +1479,11 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
           <div>
             <div className="flex items-center justify-between">
               <span className="text-xs font-extrabold flex items-center gap-1" style={{ color: t.textSecondary }}>
-                <span>الترم والسنوي vs الشهري</span>
+                <span>{isEn ? 'Term & Annual vs Monthly' : 'الترم والسنوي vs الشهري'}</span>
                 {tooltipsEnabled && <HelpCircle size={13} style={{ color: t.teal }} />}
               </span>
               <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold" style={{ backgroundColor: t.tealSoft, color: t.teal }}>
-                {longTermPct}% ترم وسنوي
+                {longTermPct}% {isEn ? 'long-term' : 'ترم وسنوي'}
               </span>
             </div>
 
@@ -1439,14 +1495,22 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
 
           <div className="grid grid-cols-2 gap-2 mt-4 pt-3 border-t" style={{ borderColor: t.cardBorder }}>
             <div className="p-2 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-              <span className="text-[10px] font-bold block" style={{ color: t.teal }}>📅 ترم وسنوي ({longTermPct}%)</span>
-              <span className="text-sm font-extrabold block" style={{ color: t.textPrimary }}>{longTermOrders.toLocaleString()} عملية</span>
-              <span className="text-[11px] font-bold" style={{ color: t.teal }}>{fmtInt(longTermRev)} ج</span>
+              <span className="text-[10px] font-bold block" style={{ color: t.teal }}>
+                📅 {isEn ? 'Term / Year' : 'ترم وسنوي'} ({longTermPct}%)
+              </span>
+              <span className="text-sm font-extrabold block" style={{ color: t.textPrimary }}>
+                {longTermOrders.toLocaleString()} {isEn ? 'ord' : 'عملية'}
+              </span>
+              <span className="text-[11px] font-bold" style={{ color: t.teal }}>{fmtInt(longTermRev)} {cur}</span>
             </div>
             <div className="p-2 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-              <span className="text-[10px] font-bold block" style={{ color: t.amber }}>🗓️ شهري ({s.monthPct}%)</span>
-              <span className="text-sm font-extrabold block" style={{ color: t.textPrimary }}>{s.monthOrders.toLocaleString()} عملية</span>
-              <span className="text-[11px] font-bold" style={{ color: t.amber }}>{fmtInt(s.monthRev)} ج</span>
+              <span className="text-[10px] font-bold block" style={{ color: t.amber }}>
+                🗓️ {isEn ? 'Monthly' : 'شهري'} ({s.monthPct}%)
+              </span>
+              <span className="text-sm font-extrabold block" style={{ color: t.textPrimary }}>
+                {s.monthOrders.toLocaleString()} {isEn ? 'ord' : 'عملية'}
+              </span>
+              <span className="text-[11px] font-bold" style={{ color: t.amber }}>{fmtInt(s.monthRev)} {cur}</span>
             </div>
           </div>
         </div>
@@ -1462,22 +1526,22 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
         {[
           {
             id: 'trends',
-            label: '🏆 1. تريند السنين والمواد (#1, #2, #3)',
+            label: isEn ? '🏆 1. Grades & Subjects Trends (#1, #2, #3)' : '🏆 1. تريند السنين والمواد (#1, #2, #3)',
             icon: BookOpen
           },
           {
             id: 'affinity',
-            label: '🔗 2. المواد المشتركة معاً (Market Basket)',
+            label: isEn ? '🔗 2. Market Basket Affinity (2-Subject Pairs)' : '🔗 2. المواد المشتركة معاً (Market Basket)',
             icon: Layers
           },
           {
             id: 'agents',
-            label: '👨‍💼 3. تقييم السيلز (باقات vs مواد • ترم vs شهر)',
+            label: isEn ? '👨‍💼 3. Sales Rep DNA (Bundles vs Singles)' : '👨‍💼 3. تقييم السيلز (باقات vs مواد • ترم vs شهر)',
             icon: Award
           },
           {
             id: 'action_summary',
-            label: '📋 4. الملخص التنفيذي السريع (الخلاصة والخطوات)',
+            label: isEn ? '📋 4. Executive Action Summary' : '📋 4. الملخص التنفيذي السريع (الخلاصة والخطوات)',
             icon: Target
           }
         ].map((tab) => {
