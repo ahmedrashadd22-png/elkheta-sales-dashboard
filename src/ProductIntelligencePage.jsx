@@ -1170,12 +1170,42 @@ export default function ProductIntelligencePage({ cloudDb, theme: t }) {
             >
               كل الفترات (الشيت كامل)
             </button>
-            {[
-              { label: 'شهر 11 (21/10 ➔ 20/11)', s: '2026-10-21', e: '2026-11-20' },
-              { label: 'شهر 10 (21/09 ➔ 20/10)', s: '2026-09-21', e: '2026-10-20' },
-              { label: 'شهر 9 (21/08 ➔ 20/09)', s: '2026-08-21', e: '2026-09-20' },
-              { label: 'شهر 8 (21/07 ➔ 20/08)', s: '2026-07-21', e: '2026-08-20' }
-            ].map((m) => {
+            {(() => {
+              const rows = Array.isArray(activeDb?.intel_payments) ? activeDb.intel_payments : [];
+              const cycMap = new Map();
+              for (let i = 0; i < rows.length; i++) {
+                const dt = String(rows[i]?.[6] || '');
+                if (dt.length < 10) continue;
+                const y = parseInt(dt.slice(0, 4), 10);
+                const m = parseInt(dt.slice(5, 7), 10);
+                const d = parseInt(dt.slice(8, 10), 10);
+                if (isNaN(y) || isNaN(m) || isNaN(d)) continue;
+                const sY = d >= 21 ? y : m === 1 ? y - 1 : y;
+                const sM = d >= 21 ? m : m === 1 ? 12 : m - 1;
+                const eY = d >= 21 ? (m === 12 ? y + 1 : y) : y;
+                const eM = d >= 21 ? (m === 12 ? 1 : m + 1) : m;
+                const key = `${eY}-${String(eM).padStart(2, '0')}`;
+                if (!cycMap.has(key)) {
+                  const sMS = String(sM).padStart(2, '0');
+                  const eMS = String(eM).padStart(2, '0');
+                  cycMap.set(key, {
+                    label: `شهر ${eM} (21/${sMS} ➔ 20/${eMS})`,
+                    s: `${sY}-${sMS}-21`,
+                    e: `${eY}-${eMS}-20`
+                  });
+                }
+              }
+              const list =
+                cycMap.size > 0
+                  ? Array.from(cycMap.entries())
+                      .sort((a, b) => b[0].localeCompare(a[0]))
+                      .map(([, v]) => v)
+                  : [
+                      { label: 'شهر 12 (21/11 ➔ 20/12)', s: '2026-11-21', e: '2026-12-20' },
+                      { label: 'شهر 11 (21/10 ➔ 20/11)', s: '2026-10-21', e: '2026-11-20' }
+                    ];
+              return list;
+            })().map((m) => {
               const activeM = startDate === m.s && endDate === m.e;
               return (
                 <button

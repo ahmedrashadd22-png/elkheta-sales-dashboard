@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect, useRef } from 'react';
 import XLSX from 'xlsx-js-style';
 import {
   Users,
@@ -19,9 +19,10 @@ import {
 import { computeLeadSourcesAnalytics } from './cloudEngine';
 
 export default function LeadSourcesPage({ cloudDb, t }) {
-  // Default to current Business Month 11: 21/10/2026 -> 20/11/2026
-  const [startDate, setStartDate] = useState('2026-10-21');
-  const [endDate, setEndDate] = useState('2026-11-20');
+  // Default dynamically to the latest available Business Cycle (21st -> 20th)
+  const [startDate, setStartDate] = useState('2026-11-21');
+  const [endDate, setEndDate] = useState('2026-12-20');
+  const didAutoInitCycle = useRef(false);
   const [viewMode, setViewMode] = useState('unified'); // 'unified' (11 groups) | 'raw' (27 raw sources)
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'distributed' | 'self_coded'
   const [targetNewStudents, setTargetNewStudents] = useState(1000);
@@ -75,6 +76,18 @@ export default function LeadSourcesPage({ cloudDb, t }) {
     if (!cloudDb) return null;
     return computeLeadSourcesAnalytics(cloudDb, startDate, endDate);
   }, [cloudDb, startDate, endDate]);
+
+  useEffect(() => {
+    if (didAutoInitCycle.current) return;
+    if (analytics?.businessCycles && analytics.businessCycles.length > 0) {
+      const latest = analytics.businessCycles[0];
+      didAutoInitCycle.current = true;
+      if (latest.startDate && latest.endDate && (latest.startDate !== startDate || latest.endDate !== endDate)) {
+        setStartDate(latest.startDate);
+        setEndDate(latest.endDate);
+      }
+    }
+  }, [analytics, startDate, endDate]);
 
   if (!analytics) {
     return (
@@ -492,20 +505,21 @@ export default function LeadSourcesPage({ cloudDb, t }) {
               className="rounded-xl px-2.5 py-1.5 border font-bold"
               style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
             />
-            {(startDate !== '2026-10-21' || endDate !== '2026-11-20') && (
-              <button
-                type="button"
-                onClick={() => {
-                  setStartDate('2026-10-21');
-                  setEndDate('2026-11-20');
-                }}
-                className="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1 cursor-pointer"
-                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.accent }}
-              >
-                <RotateCcw size={13} />
-                <span>شهر 11</span>
-              </button>
-            )}
+            {businessCycles?.[0] &&
+              (startDate !== businessCycles[0].startDate || endDate !== businessCycles[0].endDate) && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStartDate(businessCycles[0].startDate);
+                    setEndDate(businessCycles[0].endDate);
+                  }}
+                  className="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1 cursor-pointer"
+                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.accent }}
+                >
+                  <RotateCcw size={13} />
+                  <span>الأحدث</span>
+                </button>
+              )}
           </div>
         </div>
       </section>

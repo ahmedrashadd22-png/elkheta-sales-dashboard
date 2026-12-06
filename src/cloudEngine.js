@@ -71,13 +71,29 @@ export function cleanPhone(val) {
   return digits.length >= 9 ? digits : null;
 }
 
-export function parseUnifiedDate(val) {
-  if (val === null || val === undefined) return null;
-  if (typeof val === 'number' && val > 20000 && val < 90000) {
-    const p = XLSX.SSF.parse_date_code(val);
+function excelSerialToYmd(serial) {
+  if (typeof serial !== 'number' || !isFinite(serial) || serial <= 20000 || serial >= 90000) {
+    return null;
+  }
+  // Safe even in xlsx.mjs (where XLSX.SSF is not exported): Excel 1900 epoch starts at 1899-12-30 UTC
+  if (XLSX?.SSF?.parse_date_code) {
+    const p = XLSX.SSF.parse_date_code(serial);
     if (p && p.y && p.m && p.d) {
       return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
     }
+  }
+  const wholeDays = Math.floor(serial + 1e-9);
+  const utcMs = Date.UTC(1899, 11, 30) + wholeDays * 86400000;
+  const d = new Date(utcMs);
+  if (isNaN(d.getTime())) return null;
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}-${String(d.getUTCDate()).padStart(2, '0')}`;
+}
+
+export function parseUnifiedDate(val) {
+  if (val === null || val === undefined) return null;
+  if (typeof val === 'number' && val > 20000 && val < 90000) {
+    const ymd = excelSerialToYmd(val);
+    if (ymd) return ymd;
   }
   if (val instanceof Date && !isNaN(val.getTime())) {
     const safeDate = new Date(val.getTime() + 12 * 3600 * 1000);
@@ -90,12 +106,8 @@ export function parseUnifiedDate(val) {
   if (!s || s.toLowerCase() === 'nan' || s.toLowerCase() === 'none') return null;
   if (/^\d{5}(\.\d+)?$/.test(s)) {
     const num = parseFloat(s);
-    if (num > 20000 && num < 90000) {
-      const p = XLSX.SSF.parse_date_code(num);
-      if (p && p.y && p.m && p.d) {
-        return `${p.y}-${String(p.m).padStart(2, '0')}-${String(p.d).padStart(2, '0')}`;
-      }
-    }
+    const ymd = excelSerialToYmd(num);
+    if (ymd) return ymd;
   }
   const token = s.split(/\s+/)[0];
   // YYYY-MM-DD or YYYY/MM/DD
@@ -1247,39 +1259,86 @@ function nowFormatted() {
   return `${yyyy}-${mm}-${dd} ${hh}:${min}`;
 }
 
-async function parseUnifiedPaymentSheetRows(file, existingRows = [], mode = 'replace') {
-  const buf = await file.arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array', cellDates: false });
-  const firstSheet = wb.Sheets[wb.SheetNames[0]];
-  const rawRows = XLSX.utils.sheet_to_json(firstSheet, { header: 1, raw: true, defval: '' });
+function pickSubscriptionsSheet(wb) {
+  const names = wb?.SheetNames || [];
+  if (names.length === 0) return { sheetName: '', sheet: null };
+  // 1. Prefer known subscription/order sheet names (e.g., "orders" in Subscriptions.xlsx)
+  const preferred = ['orders', 'subscriptions', 'subscription', 'all_data', 'all data', 'payments', 'payment'];
+  for (const target of preferred) {
+    const match = names.find((n) => String(n || '').trim().toLowerCase() === target);
+    if (match) return { sheetName: match, sheet: wb.Sheets[match] };
+  }
+  // 2. Otherwise scan sheets for a header containing "student phone" + ("price" or "amount" or "paid date")
+  for (const n of names) {
+    const ws = wb.Sheets[n];
+    const headRows = XLSX.utils.sheet_to_json(ws, { header: 1, range: 0, raw: true, defval: '' });
+    const first = Array.isArray(headRows[0]) ? headRows[0].map((h) => String(h || '').trim().toLowerCase()) : [];
+    const hasPhone = first.some((h) => h.includes('student phone') || h.includes('student_phone') || h.includes('student mobile'));
+    const hasPriceOrDate = first.some((h) => h.includes('price') || h.includes('amount') || h.includes('paid date') || h.includes('payment date'));
+    if (hasPhone && hasPriceOrDate) {
+      return { sheetName: n, sheet: ws };
+    }
+  }
+  // 3. Fallback to first sheet
+  return { sheetName: names[0], sheet: wb.Sheets[names[0]] };
+}
 
-  if (rawRows.length <= 1) {
-    return { rows: existingRows, processed: 0, added: 0 };
+export function parseSubscriptionsRowsFromRaw(rawRows, existingRows = [], mode = 'replace', sheetName = '') {
+  if (!Array.isArray(rawRows) || rawRows.length <= 1) {
+    return {
+      rows: existingRows,
+      processed: 0,
+      added: 0,
+      sheetName,
+      excluded: { refunded: 0, cancelled: 0, zeroOrNeg: 0, missingPhone: 0 }
+    };
   }
 
   const hdr = rawRows[0].map((h) => String(h || '').trim().toLowerCase());
-  const findIdx = (patterns, fallback) => {
-    const idx = hdr.findIndex((h) => patterns.some((p) => h.includes(p)));
-    return idx !== -1 ? idx : fallback;
+  // Pattern-priority lookup: exact matches first (in pattern order), then substring matches (in pattern order)
+  const findIdx = (patterns, fallback, exclude = []) => {
+    const isExcluded = (h) => exclude.some((ex) => h.includes(ex));
+    for (let p = 0; p < patterns.length; p++) {
+      const pat = patterns[p];
+      const exact = hdr.findIndex((h) => h === pat && !isExcluded(h));
+      if (exact !== -1) return exact;
+    }
+    for (let p = 0; p < patterns.length; p++) {
+      const pat = patterns[p];
+      const sub = hdr.findIndex((h) => h.includes(pat) && !isExcluded(h));
+      if (sub !== -1) return sub;
+    }
+    return fallback;
   };
 
+  // Supports Subscriptions.xlsx (orders), ALL_Vodafone_Fawry.xlsx, and legacy Payment.xlsx seamlessly
   const idxStudent = findIdx(['student phone', 'student_phone', 'student mobile'], 0);
   const idxParent = findIdx(['parent phone', 'parent_phone', 'payment phone', 'parent mobile'], 1);
   const idxSection = findIdx(['section', 'grade'], 2);
   const idxPackage = findIdx(['package', 'pkg'], 3);
   const idxSubject = findIdx(['subject'], 4);
-  const idxAmount = findIdx(['net amount', 'amount', 'price', 'paid'], 5);
-  const idxDate = findIdx(['payment date', 'date'], 6);
-  const idxMethod = findIdx(['method', 'channel', 'gateway', 'source'], 7);
-  const idxRequest = findIdx(['request', 'status', 'type'], 8);
+  const idxAmount = findIdx(
+    ['price (egp)', 'net amount', 'price', 'amount', 'paid amount', 'paid'],
+    5,
+    ['original', 'date']
+  );
+  const idxDate = findIdx(['paid date', 'payment date', 'order date', 'date'], 6);
+  const idxMethod = findIdx(['channel', 'payment method', 'method', 'gateway', 'source'], 7);
+  const idxRequest = findIdx(['request', 'request type', 'type'], 8);
+  const idxStatus = findIdx(['status'], -1);
 
   const parsedPayments = [];
+  const excluded = { refunded: 0, cancelled: 0, zeroOrNeg: 0, missingPhone: 0 };
+
   for (let i = 1; i < rawRows.length; i++) {
     const r = rawRows[i];
     if (!r || r.length === 0) continue;
     const stPh = cleanPhone(r[idxStudent]) || '';
     const parPh = cleanPhone(r[idxParent]) || '';
-    if (!stPh && !parPh) continue;
+    if (!stPh && !parPh) {
+      excluded.missingPhone += 1;
+      continue;
+    }
 
     const sec = String(r[idxSection] ?? '').trim();
     const pkg = String(r[idxPackage] ?? '').trim();
@@ -1289,9 +1348,23 @@ async function parseUnifiedPaymentSheetRows(file, existingRows = [], mode = 'rep
     const dt = parseUnifiedDate(r[idxDate]) || '';
     const methRaw = String(r[idxMethod] ?? '').trim();
     const meth = methRaw.toLowerCase().includes('fawry') ? 'Fawry' : 'VC';
-    const req = String(r[idxRequest] ?? 'COMPLETED').trim().toUpperCase();
+    const req = String(idxRequest >= 0 ? r[idxRequest] ?? 'COMPLETED' : 'COMPLETED')
+      .trim()
+      .toUpperCase() || 'COMPLETED';
+    const status = idxStatus >= 0 ? String(r[idxStatus] ?? '').trim().toUpperCase() : '';
 
-    if (req === 'REFUNDED' || pkg.toUpperCase().includes('REFUND')) continue;
+    if (req === 'REFUNDED' || req.includes('REFUND') || status === 'REFUNDED' || pkg.toUpperCase().includes('REFUND')) {
+      excluded.refunded += 1;
+      continue;
+    }
+    if (status === 'CANCEL' || status === 'CANCELLED' || req === 'CANCEL' || req === 'CANCELLED') {
+      excluded.cancelled += 1;
+      continue;
+    }
+    if (amt <= 0) {
+      excluded.zeroOrNeg += 1;
+      continue;
+    }
     parsedPayments.push([stPh, parPh, sec, pkg, sbj, amt, dt, meth, req]);
   }
 
@@ -1299,7 +1372,9 @@ async function parseUnifiedPaymentSheetRows(file, existingRows = [], mode = 'rep
     return {
       rows: parsedPayments,
       processed: parsedPayments.length,
-      added: parsedPayments.length
+      added: parsedPayments.length,
+      sheetName,
+      excluded
     };
   }
 
@@ -1328,8 +1403,27 @@ async function parseUnifiedPaymentSheetRows(file, existingRows = [], mode = 'rep
   return {
     rows: merged,
     processed: parsedPayments.length,
-    added: merged.length - beforeCount
+    added: merged.length - beforeCount,
+    sheetName,
+    excluded
   };
+}
+
+async function parseUnifiedPaymentSheetRows(file, existingRows = [], mode = 'replace') {
+  const buf = await file.arrayBuffer();
+  const wb = XLSX.read(buf, { type: 'array', cellDates: false });
+  const { sheetName, sheet } = pickSubscriptionsSheet(wb);
+  if (!sheet) {
+    return {
+      rows: existingRows,
+      processed: 0,
+      added: 0,
+      sheetName: '',
+      excluded: { refunded: 0, cancelled: 0, zeroOrNeg: 0, missingPhone: 0 }
+    };
+  }
+  const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, raw: true, defval: '' });
+  return parseSubscriptionsRowsFromRaw(rawRows, existingRows, mode, sheetName);
 }
 
 export async function processUploadedFilesInBrowser(
@@ -1571,7 +1665,7 @@ export async function processUploadedFilesInBrowser(
 
   const targetPaymentFile = unifiedPaymentFile || paymentFile;
   if (targetPaymentFile) {
-    const { rows: updatedPayments, processed, added } = await parseUnifiedPaymentSheetRows(
+    const { rows: updatedPayments, processed, added, sheetName, excluded } = await parseUnifiedPaymentSheetRows(
       targetPaymentFile,
       nextDb.intel_payments || [],
       paymentMode
@@ -1579,13 +1673,17 @@ export async function processUploadedFilesInBrowser(
     nextDb.intel_payments = updatedPayments;
     nextDb.meta.intel_payment_file = {
       file: targetPaymentFile.name,
+      sheet: sheetName || 'orders',
       rows: updatedPayments.length,
+      excluded: excluded || null,
       updated_at: nowFormatted()
     };
     report.payment = {
       processed,
       added,
       total: updatedPayments.length,
+      sheetName: sheetName || 'orders',
+      excluded: excluded || null,
       file: targetPaymentFile.name
     };
   }
@@ -3468,43 +3566,74 @@ export function computeLeadSourcesAnalytics(
     const amt = Number(r[5]) || 0;
     const dt = String(r[6] || '').trim();
     const meth = String(r[7] || '').trim();
+    const reqT = String(r[8] || '').trim().toUpperCase();
+    if (reqT === 'REFUNDED' || pkg.toUpperCase().includes('REFUND') || amt <= 0) continue;
     if (!studentTxMap.has(sp)) {
       studentTxMap.set(sp, []);
     }
     studentTxMap.get(sp).push({ dt, amt, pp, grade, pkg, subj, meth });
   }
 
-  // 2. Precompute Business Cycles (21st to 20th) for quick switching & timeline cards
-  const businessCyclesDef = [
-    {
-      id: 'M11',
-      label: 'شهر 11 الحالي (21/10 ➔ 20/11)',
-      shortLabel: 'شهر 11 (21/10 - 20/11)',
-      startDate: '2026-10-21',
-      endDate: '2026-11-20'
-    },
-    {
-      id: 'M10',
-      label: 'شهر 10 (21/09 ➔ 20/10)',
-      shortLabel: 'شهر 10 (21/09 - 20/10)',
-      startDate: '2026-09-21',
-      endDate: '2026-10-20'
-    },
-    {
-      id: 'M9',
-      label: 'شهر 9 (21/08 ➔ 20/09)',
-      shortLabel: 'شهر 9 (21/08 - 20/09)',
-      startDate: '2026-08-21',
-      endDate: '2026-09-20'
-    },
-    {
-      id: 'M8',
-      label: 'شهر 8 (21/07 ➔ 20/08)',
-      shortLabel: 'شهر 8 (21/07 - 20/08)',
-      startDate: '2026-07-21',
-      endDate: '2026-08-20'
+  // 2. Dynamically build Business Cycles (21st to 20th) from actual payment dates (supports Month 12, 2027+, etc.)
+  const discoveredCyclesMap = new Map();
+  studentTxMap.forEach((ords) => {
+    for (let i = 0; i < ords.length; i++) {
+      const dt = ords[i].dt;
+      if (!dt || dt.length < 10) continue;
+      const yNum = parseInt(dt.slice(0, 4), 10);
+      const mNum = parseInt(dt.slice(5, 7), 10);
+      const dNum = parseInt(dt.slice(8, 10), 10);
+      if (isNaN(yNum) || isNaN(mNum) || isNaN(dNum)) continue;
+      const startY = dNum >= 21 ? yNum : mNum === 1 ? yNum - 1 : yNum;
+      const startM = dNum >= 21 ? mNum : mNum === 1 ? 12 : mNum - 1;
+      const endY = dNum >= 21 ? (mNum === 12 ? yNum + 1 : yNum) : yNum;
+      const endM = dNum >= 21 ? (mNum === 12 ? 1 : mNum + 1) : mNum;
+      const key = `${endY}-${String(endM).padStart(2, '0')}`;
+      if (!discoveredCyclesMap.has(key)) {
+        const sM = String(startM).padStart(2, '0');
+        const eM = String(endM).padStart(2, '0');
+        discoveredCyclesMap.set(key, {
+          key,
+          id: `M${endM}_${endY}`,
+          endM,
+          sM,
+          eM,
+          startDate: `${startY}-${sM}-21`,
+          endDate: `${endY}-${eM}-20`
+        });
+      }
     }
-  ];
+  });
+
+  const sortedCycleKeys = Array.from(discoveredCyclesMap.keys()).sort().reverse();
+  const businessCyclesDef =
+    sortedCycleKeys.length > 0
+      ? sortedCycleKeys.map((k, idx) => {
+          const c = discoveredCyclesMap.get(k);
+          return {
+            id: c.id,
+            label: `شهر ${c.endM}${idx === 0 ? ' الحالي' : ''} (21/${c.sM} ➔ 20/${c.eM})`,
+            shortLabel: `شهر ${c.endM} (21/${c.sM} - 20/${c.eM})`,
+            startDate: c.startDate,
+            endDate: c.endDate
+          };
+        })
+      : [
+          {
+            id: 'M12',
+            label: 'شهر 12 الحالي (21/11 ➔ 20/12)',
+            shortLabel: 'شهر 12 (21/11 - 20/12)',
+            startDate: '2026-11-21',
+            endDate: '2026-12-20'
+          },
+          {
+            id: 'M11',
+            label: 'شهر 11 (21/10 ➔ 20/11)',
+            shortLabel: 'شهر 11 (21/10 - 20/11)',
+            startDate: '2026-10-21',
+            endDate: '2026-11-20'
+          }
+        ];
 
   const businessCycles = businessCyclesDef.map((cyc) => {
     let totalStudents = 0;

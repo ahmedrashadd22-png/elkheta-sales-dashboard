@@ -116,18 +116,18 @@ export default function DataUploadModal({
               </label>
             </div>
 
-            {/* 2. Unified Payment Card */}
+            {/* 2. Unified Subscriptions Card */}
             <div className="p-4 rounded-2xl border space-y-3" style={{ backgroundColor: t.altRowBg, borderColor: t.cardBorder }}>
               <div className="flex items-center justify-between">
                 <span className="text-sm font-extrabold" style={{ color: t.good }}>
-                  2. شيت البايمنت الموحد (Payment.xlsx)
+                  2. شيت الاشتراكات (Subscriptions.xlsx)
                 </span>
                 {(dbSummary?.payment_total_count || 0) > 0 && (
                   <button
-                    onClick={() => onClearTable('payment', 'شيت البايمنت')}
+                    onClick={() => onClearTable('payment', 'شيت الاشتراكات')}
                     className="p-1.5 rounded-lg text-xs cursor-pointer"
                     style={{ backgroundColor: t.BerrySoft, color: t.berry }}
-                    title="مسح شيت البايمنت"
+                    title="مسح شيت الاشتراكات"
                   >
                     <Trash2 size={14} />
                   </button>
@@ -138,7 +138,7 @@ export default function DataUploadModal({
                 <div className="text-xl font-black tabular-nums" style={{ color: t.textPrimary }}>
                   {(dbSummary?.payment_total_count || 0).toLocaleString()}{' '}
                   <span className="text-xs font-semibold" style={{ color: t.textMuted }}>
-                    عملية ({Math.round(dbSummary?.payment_raw_total || 0).toLocaleString()} ج)
+                    اشتراك ({Math.round(dbSummary?.payment_raw_total || 0).toLocaleString()} ج)
                   </span>
                 </div>
                 <div className="flex flex-wrap gap-1.5 text-[11px] font-bold">
@@ -149,6 +149,13 @@ export default function DataUploadModal({
                     فودافون: {(dbSummary?.voda_count || 0).toLocaleString()}
                   </span>
                 </div>
+                {dbSummary?.meta?.intel_payment_file?.file && (
+                  <div className="text-[11px] truncate" style={{ color: t.textMuted }}>
+                    آخر ملف: {dbSummary.meta.intel_payment_file.file}
+                    {dbSummary.meta.intel_payment_file.sheet ? ` [${dbSummary.meta.intel_payment_file.sheet}]` : ''}
+                    {dbSummary.meta.intel_payment_file.updated_at ? ` (${dbSummary.meta.intel_payment_file.updated_at})` : ''}
+                  </div>
+                )}
               </div>
 
               {/* Append vs Replace Mode */}
@@ -193,10 +200,10 @@ export default function DataUploadModal({
                   className="hidden"
                 />
                 <div className="text-xs font-extrabold" style={{ color: files.payment ? t.good : t.textPrimary }}>
-                  {files.payment ? `✅ ${files.payment.name}` : '📂 اضغط لاختيار شيت Payment.xlsx'}
+                  {files.payment ? `✅ ${files.payment.name}` : '📂 اضغط لاختيار شيت Subscriptions.xlsx'}
                 </div>
                 <div className="text-[10px] mt-0.5" style={{ color: t.textMuted }}>
-                  فوري + فودافون كاش مع تنظيف التليفونات والتواريخ واستبعاد الـ Refund تلقائياً
+                  يقرأ شيت orders تلقائياً (فوري + فودافون) ويستبعد REFUNDED و CANCEL وأسعار ≤ 0 (ويدعم Payment.xlsx)
                 </div>
               </label>
             </div>
@@ -211,7 +218,17 @@ export default function DataUploadModal({
               <div>
                 تم التحديث والحفظ بنجاح!
                 {uploadReport.leads && ` الليدز: ${uploadReport.leads.total.toLocaleString()} صف.`}
-                {uploadReport.payment && ` البايمنت: ${uploadReport.payment.total.toLocaleString()} عملية.`}
+                {uploadReport.payment && (
+                  <>
+                    {` الاشتراكات (${uploadReport.payment.sheetName || 'orders'}): ${uploadReport.payment.total.toLocaleString()} اشتراك صالح`}
+                    {uploadReport.payment.excluded &&
+                      (uploadReport.payment.excluded.refunded > 0 ||
+                        uploadReport.payment.excluded.cancelled > 0 ||
+                        uploadReport.payment.excluded.zeroOrNeg > 0) &&
+                      ` (تم استبعاد: ${uploadReport.payment.excluded.refunded} Refund • ${uploadReport.payment.excluded.cancelled} Cancel • ${uploadReport.payment.excluded.zeroOrNeg} صفر/سالب)`}
+                    .
+                  </>
+                )}
               </div>
             </div>
           )}

@@ -186,7 +186,7 @@ function App() {
 
   const handleUploadAndSave = async () => {
     if (!files.leads && !files.payment) {
-      setError('يرجى اختيار شيت الليدز أو شيت البايمنت الموحد أولاً.');
+      setError('يرجى اختيار شيت الليدز أو شيت الاشتراكات (Subscriptions.xlsx) أولاً.');
       return;
     }
     setError('');
@@ -1137,7 +1137,7 @@ function App() {
                     جاهز تبدأ شغل؟ ارفع شيتاتك في خطوة واحدة
                   </h2>
                   <p className="text-sm font-medium max-w-md mx-auto" style={{ color: t.textSecondary }}>
-                    ارفع شيت الليدز (CRM Leads) وشيت البايمنت الموحد (Payment.xlsx) عشان السيستم يحسب التارجت، الـ New vs Renewal، وتحليل الباقات تلقائياً.
+                    ارفع شيت الليدز (CRM Leads) وشيت الاشتراكات (Subscriptions.xlsx — شيت orders) عشان السيستم يحسب التارجت، الـ New vs Renewal، وتحليل الباقات تلقائياً.
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
@@ -1147,7 +1147,7 @@ function App() {
                     style={{ backgroundColor: t.accent, color: '#FDFBF7' }}
                   >
                     <Upload size={18} />
-                    <span>رفع شيت الليدز والبايمنت</span>
+                    <span>رفع شيت الليدز والاشتراكات</span>
                   </button>
                   <button
                     onClick={() => setShowSupabaseModal(true)}
