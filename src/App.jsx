@@ -964,7 +964,19 @@ function App() {
             }}
           >
             <Globe size={14} className="shrink-0" />
-            {!sidebarCollapsed && <span>{isEn ? 'العربية (AR)' : 'English (EN)'}</span>}
+            {!sidebarCollapsed && (
+              isEn ? (
+                <span className="inline-flex items-center gap-1">
+                  <span>العربية</span>
+                  <span className="opacity-75 text-[11px]">(AR)</span>
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1" dir="ltr">
+                  <span>English</span>
+                  <span className="opacity-75 text-[11px]">(EN)</span>
+                </span>
+              )
+            )}
           </button>
 
           {/* Refresh & Dark Mode */}
@@ -1359,7 +1371,7 @@ function App() {
                 <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                   {/* KPI 1: Total Revenue & Points */}
                   <div
-                    className="p-5 rounded-2xl border flex flex-col justify-between transition-all"
+                    className="p-5 rounded-2xl border flex flex-col justify-between transition-all min-w-0"
                     style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
                     {...tipProps(
                       isEn ? 'Total Target Revenue & Points' : 'إجمالي التارجت والنقاط',
@@ -1383,41 +1395,41 @@ function App() {
                         <DollarSign size={17} />
                       </span>
                     </div>
-                    <div className="mt-3 flex items-baseline justify-between gap-2">
-                      <div className="text-2xl md:text-3xl font-black tabular-nums tracking-tight" style={{ color: t.textPrimary }}>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-1.5 min-w-0">
+                      <div className="text-2xl font-black tabular-nums tracking-tight whitespace-nowrap" style={{ color: t.textPrimary }}>
                         {Math.round(dispTotalRev).toLocaleString()}
                         <span className={`text-xs font-bold ${isEn ? 'ml-1' : 'mr-1'}`} style={{ color: t.textMuted }}>
                           {cur}
                         </span>
                       </div>
                       <span
-                        className="px-2.5 py-1 rounded-lg text-xs font-extrabold tabular-nums"
+                        className="px-2 py-0.5 rounded-lg text-[11px] font-extrabold tabular-nums whitespace-nowrap shrink-0"
                         style={{ backgroundColor: t.amberSoft, color: t.amber }}
                       >
                         {dispPoints.toLocaleString()} {isEn ? 'pts' : 'نقطة'}
                       </span>
                     </div>
                     <div
-                      className="mt-3.5 pt-2.5 border-t flex items-center justify-between text-[11px] font-bold"
+                      className="mt-3.5 pt-2.5 border-t flex items-center justify-between gap-2 text-[11px] font-bold"
                       style={{ borderColor: t.cardBorder, color: t.textMuted }}
                     >
                       {isTeamMode ? (
                         <>
-                          <span>
+                          <span className="truncate">
                             {isEn ? 'All sales:' : 'إجمالي كل السيلز:'} {Math.round(totalRevenue).toLocaleString()} {cur}
                           </span>
-                          <span style={{ color: t.good }}>
+                          <span className="whitespace-nowrap shrink-0" style={{ color: t.good }}>
                             {isEn ? 'Share:' : 'حصة التيم:'}{' '}
                             {totalRevenue > 0 ? `${Math.round((dispTotalRev / totalRevenue) * 100)}%` : '0%'}
                           </span>
                         </>
                       ) : (
                         <>
-                          <span>
+                          <span className="truncate">
                             {isEn ? 'Total sheet:' : 'إجمالي البايمنت:'}{' '}
                             {Math.round(periodSummary?.total_raw_revenue || 0).toLocaleString()} {cur}
                           </span>
-                          <span style={{ color: t.good }}>
+                          <span className="whitespace-nowrap shrink-0" style={{ color: t.good }}>
                             {isEn ? 'Matched:' : 'مطابق:'}{' '}
                             {periodSummary?.total_raw_revenue
                               ? `${Math.round((totalRevenue / periodSummary.total_raw_revenue) * 100)}%`
