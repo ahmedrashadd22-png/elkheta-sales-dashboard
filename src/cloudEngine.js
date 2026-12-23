@@ -469,8 +469,34 @@ export async function loadCloudDb(forceRefresh = false) {
   }
 
   if (!mainDb.emp_names) mainDb.emp_names = {};
-  mainDb.emp_names['EMP-mw9ajqvk-99fc5a'] = 'Hagar Sabra';
-  mainDb.emp_names['EMP-mw9ahp8y-99c577'] = 'Laila Shaban';
+  if (!mainDb.emp_names['EMP-mw9ajqvk-99fc5a']) mainDb.emp_names['EMP-mw9ajqvk-99fc5a'] = 'Hagar Sabra';
+  if (!mainDb.emp_names['EMP-mw9ahp8y-99c577']) mainDb.emp_names['EMP-mw9ahp8y-99c577'] = 'Laila Shaban';
+
+  const cloudCustomNames =
+    mainDb.custom_emp_names && typeof mainDb.custom_emp_names === 'object' ? mainDb.custom_emp_names : null;
+  if (cloudCustomNames) {
+    try {
+      localStorage.setItem('elkheta_custom_emp_names', JSON.stringify(cloudCustomNames));
+    } catch (_) {
+      // ignore storage errors
+    }
+    mainDb.custom_emp_names = { ...cloudCustomNames };
+    Object.entries(cloudCustomNames).forEach(([id, nm]) => {
+      const clean = String(nm || '').trim();
+      if (id && clean) mainDb.emp_names[id] = clean;
+    });
+  } else {
+    const localCustomNames = getStoredCustomAgentNames(mainDb);
+    if (Object.keys(localCustomNames).length > 0) {
+      mainDb.custom_emp_names = { ...localCustomNames };
+      Object.entries(localCustomNames).forEach(([id, nm]) => {
+        const clean = String(nm || '').trim();
+        if (id && clean) mainDb.emp_names[id] = clean;
+      });
+    } else {
+      mainDb.custom_emp_names = {};
+    }
+  }
 
   cachedCloudDb = mainDb;
   return cachedCloudDb;
@@ -486,11 +512,12 @@ function uint8ToBase64(bytes) {
   return btoa(binary);
 }
 
-export async function saveCloudDb(db, summary = 'Update sales_data.json from web app') {
+export async function saveCloudDb(db, summary = 'Update sales_data.json from web app', options = {}) {
+  const { skipIntelAndSources = false } = options || {};
   cachedCloudDb = db;
   const mainCopy = { ...db };
-  const intelRows = Array.isArray(mainCopy.intel_payments) ? mainCopy.intel_payments : null;
-  const leadSourcesObj = mainCopy.lead_sources || null;
+  const intelRows = !skipIntelAndSources && Array.isArray(mainCopy.intel_payments) ? mainCopy.intel_payments : null;
+  const leadSourcesObj = !skipIntelAndSources ? mainCopy.lead_sources || null : null;
   delete mainCopy.intel_payments;
   delete mainCopy.lead_sources;
   // Remove legacy separate sheets so database stays lean and unified
@@ -1117,7 +1144,7 @@ export function computePerformanceFromCloudDb(db, startDate = '', endDate = '', 
 
     return {
       employeeId: empId,
-      employeeName: empNames[empId] || empId,
+      employeeName: String(empNames[empId] || '').trim() || empId,
       Total_Leads: totalLeads,
       Fawry_Orders: fOrd,
       Fawry_Revenue: fRev,
@@ -1652,6 +1679,14 @@ export async function processUploadedFilesInBrowser(
       nextDb.leads_total = rows.length;
       nextDb.emp_list = empList;
       nextDb.emp_counts = empCounts;
+      const preservedCustom = getStoredCustomAgentNames(nextDb);
+      if (Object.keys(preservedCustom).length > 0) {
+        nextDb.custom_emp_names = preservedCustom;
+        Object.entries(preservedCustom).forEach(([id, nm]) => {
+          const clean = String(nm || '').trim();
+          if (id && clean) empNames[id] = clean;
+        });
+      }
       nextDb.emp_names = empNames;
       nextDb.phone_to_idx = phoneToIdx;
       nextDb.parent_map = compactParentMap;
@@ -1752,8 +1787,115 @@ export async function saveTeamsToCloud(teams) {
     ...db,
     teams
   };
-  await saveCloudDb(nextDb, 'Update Sales Teams configuration');
+  await saveCloudDb(nextDb, 'Update Sales Teams configuration', { skipIntelAndSources: true });
   return nextDb;
+}
+
+const DEFAULT_FALLBACK_EMP_NAMES = {
+  'EMP-mw9ajqvk-99fc5a': 'Hagar Sabra',
+  'EMP-mw9ahp8y-99c577': 'Laila Shaban'
+};
+
+/**
+ * Return the map of manually customized sales rep display names { [empId]: displayName }.
+ */
+export function getStoredCustomAgentNames(db) {
+  if (db && db.custom_emp_names && typeof db.custom_emp_names === 'object') {
+    const clean = {};
+    Object.entries(db.custom_emp_names).forEach(([k, v]) => {
+      const val = String(v || '').trim();
+      if (k && val) clean[k] = val;
+    });
+    try {
+      localStorage.setItem('elkheta_custom_emp_names', JSON.stringify(clean));
+    } catch (_) {
+      // ignore storage errors
+    }
+    return clean;
+  }
+  try {
+    const raw = localStorage.getItem('elkheta_custom_emp_names');
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        return parsed;
+      }
+    }
+  } catch (_) {
+    // ignore parse errors
+  }
+  return {};
+}
+
+/**
+ * Save (or clear if displayName is empty) a display name for an employee code already in the dashboard.
+ * Persists to localStorage, IndexedDB, and Supabase Storage (sales_data.json only, fast).
+ */
+export async function saveCustomAgentNameToCloud(empIdInput, displayNameInput) {
+  const db = await loadCloudDb(false);
+  const rawCode = String(empIdInput || '').trim();
+  if (!rawCode) {
+    throw new Error('يرجى إدخال كود الموظف أولاً.');
+  }
+
+  const allKnownIds = new Set([
+    ...Object.keys(db?.emp_counts || {}),
+    ...(Array.isArray(db?.emp_list) ? db.emp_list : [])
+  ]);
+  const lowerLookup = new Map();
+  allKnownIds.forEach((id) => lowerLookup.set(String(id).toLowerCase(), id));
+
+  const canonicalId = lowerLookup.get(rawCode.toLowerCase());
+  if (!canonicalId) {
+    throw new Error(`الكود "${rawCode}" غير موجود حالياً في الداشبورد.`);
+  }
+
+  const trimmedName = String(displayNameInput || '').trim();
+  const nextCustom = { ...(getStoredCustomAgentNames(db) || {}) };
+  const nextEmpNames = { ...(db?.emp_names || {}) };
+  const nextMeta = { ...(db?.meta || {}) };
+  const originalNames = { ...(nextMeta.original_emp_names || {}) };
+
+  if (trimmedName) {
+    if (!(canonicalId in originalNames) && nextEmpNames[canonicalId] && !(canonicalId in nextCustom)) {
+      originalNames[canonicalId] = nextEmpNames[canonicalId];
+    }
+    nextCustom[canonicalId] = trimmedName;
+    nextEmpNames[canonicalId] = trimmedName;
+  } else {
+    delete nextCustom[canonicalId];
+    if (canonicalId in originalNames) {
+      nextEmpNames[canonicalId] = originalNames[canonicalId];
+      delete originalNames[canonicalId];
+    } else if (canonicalId in DEFAULT_FALLBACK_EMP_NAMES) {
+      nextEmpNames[canonicalId] = DEFAULT_FALLBACK_EMP_NAMES[canonicalId];
+    } else {
+      delete nextEmpNames[canonicalId];
+    }
+  }
+
+  if (Object.keys(originalNames).length > 0) {
+    nextMeta.original_emp_names = originalNames;
+  } else {
+    delete nextMeta.original_emp_names;
+  }
+
+  try {
+    localStorage.setItem('elkheta_custom_emp_names', JSON.stringify(nextCustom));
+  } catch (_) {
+    // ignore storage errors
+  }
+
+  const nextDb = {
+    ...db,
+    emp_names: nextEmpNames,
+    custom_emp_names: nextCustom,
+    meta: nextMeta
+  };
+  const saveResult = await saveCloudDb(nextDb, `Update employee name for ${canonicalId}`, {
+    skipIntelAndSources: true
+  });
+  return { db: nextDb, empId: canonicalId, displayName: trimmedName, saveResult };
 }
 
 export function getUnmatchedOrdersFromCloudDb(db, startDate = '', endDate = '') {
@@ -2228,7 +2370,7 @@ export function getAgentSubscriptionsDetails(db, targetEmpId, startDate = '', en
 
   return {
     employeeId: targetEmpId,
-    employeeName: empNames[targetEmpId] || targetEmpId,
+    employeeName: String(empNames[targetEmpId] || '').trim() || targetEmpId,
     totalLeads: Number(empCounts[targetEmpId]) || leadPhones.length,
     directOrdersCount: directOrders.length,
     directFawryCount: directOrders.filter((o) => o.source === 'Fawry').length,
@@ -2558,7 +2700,7 @@ export function computeProductAndCrossSellIntelligence(
       subject: parsed.subject,
       request: parsed.request,
       empId: empId || null,
-      empName: empId ? empNames[empId] || empId : 'Unmatched'
+      empName: empId ? String(empNames[empId] || '').trim() || empId : 'Unmatched'
     });
   }
 

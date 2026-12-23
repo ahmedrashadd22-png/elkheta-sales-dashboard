@@ -27,6 +27,8 @@ import {
   HelpCircle,
   ArrowUpDown,
   Globe,
+  UserPlus,
+  Edit3,
   X
 } from 'lucide-react';
 import {
@@ -48,6 +50,8 @@ import {
   saveTeamsToCloud,
   getUnmatchedOrdersFromCloudDb,
   getAgentSubscriptionsDetails,
+  getStoredCustomAgentNames,
+  saveCustomAgentNameToCloud,
   getStorageStatus
 } from './cloudEngine';
 import { THEMES } from './theme';
@@ -58,6 +62,7 @@ import AgentInspectorModal from './components/AgentInspectorModal';
 import DataUploadModal from './components/DataUploadModal';
 import TeamsModal from './components/TeamsModal';
 import SupabaseModal from './components/SupabaseModal';
+import AgentNamesModal from './components/AgentNamesModal';
 
 function App() {
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('warm_clay_theme') === 'dark');
@@ -90,6 +95,9 @@ function App() {
   const [showUploadModal, setShowUploadModal] = useState(false);
   const [showTeamsModal, setShowTeamsModal] = useState(false);
   const [showSupabaseModal, setShowSupabaseModal] = useState(false);
+  const [showNamesModal, setShowNamesModal] = useState(false);
+  const [editingAgentId, setEditingAgentId] = useState('');
+  const [savingAgentName, setSavingAgentName] = useState(false);
   const [storageStatus, setStorageStatus] = useState(() => getStorageStatus());
 
   // Period, Student Type, Sort & View Controls
@@ -536,6 +544,36 @@ function App() {
       setInspectedAgent(getAgentSubscriptionsDetails(cloudDb, empId, startDate, endDate));
     } catch (_) {
       setError(isEn ? 'Failed to load agent details.' : 'تعذر فتح تفاصيل السيلز.');
+    }
+  };
+
+  // Custom Rep Display Names Handlers
+  const customAgentNames = useMemo(() => getStoredCustomAgentNames(cloudDbState), [cloudDbState]);
+  const unnamedAgentsCount = useMemo(
+    () =>
+      data.filter((row) => {
+        const name = String(row?.employeeName || '').trim();
+        const id = String(row?.employeeId || '').trim();
+        return !name || name === id;
+      }).length,
+    [data]
+  );
+
+  const handleOpenNamesModal = (empId = '', e = null) => {
+    if (e && e.stopPropagation) e.stopPropagation();
+    setEditingAgentId(empId || '');
+    setShowNamesModal(true);
+  };
+
+  const handleSaveAgentName = async (empId, displayName) => {
+    setSavingAgentName(true);
+    try {
+      const res = await saveCustomAgentNameToCloud(empId, displayName);
+      setCloudDbState(res.db);
+      applyComputationFromDb(res.db, startDate, endDate, studentTypeFilter);
+      return res;
+    } finally {
+      setSavingAgentName(false);
     }
   };
 
@@ -1229,6 +1267,33 @@ function App() {
                     </span>
                   </button>
 
+                  <button
+                    type="button"
+                    onClick={() => handleOpenNamesModal('')}
+                    title={
+                      isEn
+                        ? 'Assign or edit display names for existing employee codes'
+                        : 'إضافة أو تعديل أسماء الموظفين الموجودين بالأكواد في الداشبورد'
+                    }
+                    className="px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                    style={{
+                      backgroundColor: unnamedAgentsCount > 0 ? t.amberSoft : t.cardBg,
+                      borderColor: unnamedAgentsCount > 0 ? t.amber : t.cardBorder,
+                      color: unnamedAgentsCount > 0 ? t.amber : t.textPrimary
+                    }}
+                  >
+                    <UserPlus size={14} />
+                    <span>{isEn ? 'Rep Names' : 'أسماء السيلز'}</span>
+                    {unnamedAgentsCount > 0 && (
+                      <span
+                        className="px-1.5 py-0.2 rounded-full text-[10px] font-black tabular-nums"
+                        style={{ backgroundColor: t.amber, color: '#FDFBF7' }}
+                      >
+                        {unnamedAgentsCount}
+                      </span>
+                    )}
+                  </button>
+
                   {hasAnyActiveFilter && (
                     <button
                       type="button"
@@ -1876,33 +1941,65 @@ function App() {
                               </td>
 
                               <td className="py-3 px-4">
-                                <div className="flex items-center justify-between gap-2.5 min-w-[200px]">
-                                  <div className="min-w-0">
-                                    <div className="font-extrabold text-sm truncate" style={{ color: t.textPrimary }}>
-                                      {row.employeeName || row.employeeId}
+                                {(() => {
+                                  const isUnnamed =
+                                    !String(row.employeeName || '').trim() ||
+                                    row.employeeName.trim() === String(row.employeeId || '').trim();
+                                  return (
+                                    <div className="flex items-center justify-between gap-2 min-w-[225px]">
+                                      <div className="min-w-0">
+                                        <div className="flex items-center gap-1.5 min-w-0">
+                                          <div
+                                            className="font-extrabold text-sm truncate"
+                                            style={{ color: isUnnamed ? t.amber : t.textPrimary }}
+                                          >
+                                            {row.employeeName || row.employeeId}
+                                          </div>
+                                          <button
+                                            type="button"
+                                            onClick={(e) => handleOpenNamesModal(row.employeeId, e)}
+                                            title={
+                                              isUnnamed
+                                                ? isEn ? 'Add name for this code' : 'إضافة اسم لهذا الكود'
+                                                : isEn ? 'Edit rep name' : 'تعديل اسم الموظف'
+                                            }
+                                            className={`shrink-0 rounded-lg border cursor-pointer transition-all flex items-center gap-1 ${
+                                              isUnnamed ? 'px-2 py-0.5 text-[10px] font-extrabold' : 'p-1 opacity-75 hover:opacity-100'
+                                            }`}
+                                            style={{
+                                              backgroundColor: isUnnamed ? t.amberSoft : t.inputBg,
+                                              borderColor: isUnnamed ? t.amber : t.cardBorder,
+                                              color: isUnnamed ? t.amber : t.textSecondary
+                                            }}
+                                          >
+                                            <Edit3 size={11} />
+                                            {isUnnamed && <span>{isEn ? 'Add Name' : 'إضافة اسم'}</span>}
+                                          </button>
+                                        </div>
+                                        <div className="text-[10px] font-mono truncate" style={{ color: t.textMuted }} dir="ltr">
+                                          {row.employeeId}
+                                        </div>
+                                      </div>
+                                      <button
+                                        onClick={(e) => handleInspectAgent(row.employeeId, e)}
+                                        title={
+                                          isEn
+                                            ? 'Open Magic Eye Inspector (New vs Renewal, bundles & students)'
+                                            : 'اضغط لعرض تحليل السيلز الكامل (New vs Renewal + الباقات + الطلاب)'
+                                        }
+                                        className="px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0 transition-transform hover:scale-105"
+                                        style={{
+                                          backgroundColor: t.accentSoft,
+                                          borderColor: t.accent,
+                                          color: t.accent
+                                        }}
+                                      >
+                                        <Eye size={13} />
+                                        <span>{isEn ? 'Inspect' : 'فحص'}</span>
+                                      </button>
                                     </div>
-                                    <div className="text-[10px] font-mono truncate" style={{ color: t.textMuted }}>
-                                      {row.employeeId}
-                                    </div>
-                                  </div>
-                                  <button
-                                    onClick={(e) => handleInspectAgent(row.employeeId, e)}
-                                    title={
-                                      isEn
-                                        ? 'Open Magic Eye Inspector (New vs Renewal, bundles & students)'
-                                        : 'اضغط لعرض تحليل السيلز الكامل (New vs Renewal + الباقات + الطلاب)'
-                                    }
-                                    className="px-2.5 py-1.5 rounded-xl border text-[11px] font-extrabold flex items-center gap-1 cursor-pointer shrink-0 transition-transform hover:scale-105"
-                                    style={{
-                                      backgroundColor: t.accentSoft,
-                                      borderColor: t.accent,
-                                      color: t.accent
-                                    }}
-                                  >
-                                    <Eye size={13} />
-                                    <span>{isEn ? 'Inspect' : 'فحص'}</span>
-                                  </button>
-                                </div>
+                                  );
+                                })()}
                               </td>
 
                               <td className="py-3 px-3 font-bold tabular-nums">{row.Total_Leads.toLocaleString()}</td>
@@ -2177,6 +2274,7 @@ function App() {
           initialStudentTypeFilter={studentTypeFilter}
           onClose={() => setInspectedAgent(null)}
           onExportExcel={handleExportInspectedAgentExcel}
+          onEditAgentName={(empId) => handleOpenNamesModal(empId)}
         />
       )}
 
@@ -2232,6 +2330,18 @@ function App() {
         lang={lang}
         cloudDb={cloudDbState}
         onConnected={() => fetchPerformance(startDate, endDate, true)}
+      />
+
+      <AgentNamesModal
+        open={showNamesModal}
+        onClose={() => setShowNamesModal(false)}
+        t={t}
+        lang={lang}
+        data={data}
+        customAgentNames={customAgentNames}
+        initialEmpId={editingAgentId}
+        savingName={savingAgentName}
+        onSaveAgentName={handleSaveAgentName}
       />
     </div>
   );

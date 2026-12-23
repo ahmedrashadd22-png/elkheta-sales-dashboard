@@ -1,5 +1,5 @@
 import React, { useState, useMemo } from 'react';
-import { Eye, Download, X, Search, Package, Users, CreditCard, Phone } from 'lucide-react';
+import { Eye, Download, X, Search, Package, Users, CreditCard, Phone, Edit3 } from 'lucide-react';
 import { formatAgentProfile } from '../i18n';
 
 export default function AgentInspectorModal({
@@ -10,7 +10,8 @@ export default function AgentInspectorModal({
   endDate,
   initialStudentTypeFilter = 'all',
   onClose,
-  onExportExcel
+  onExportExcel,
+  onEditAgentName
 }) {
   const isEn = lang === 'en';
   const cur = isEn ? 'EGP' : 'ج';
@@ -106,6 +107,29 @@ export default function AgentInspectorModal({
                 <h2 className="text-lg md:text-xl font-black truncate" style={{ color: t.textPrimary }}>
                   {inspectedAgent.employeeName}
                 </h2>
+                {onEditAgentName && (
+                  <button
+                    type="button"
+                    onClick={() => onEditAgentName(inspectedAgent.employeeId)}
+                    title={isEn ? 'Assign or edit rep display name' : 'إضافة أو تعديل اسم الموظف'}
+                    className="px-2 py-0.5 rounded-lg border text-[11px] font-extrabold inline-flex items-center gap-1 cursor-pointer transition-colors"
+                    style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.accent }}
+                  >
+                    <Edit3 size={12} />
+                    <span>
+                      {!inspectedAgent.employeeName || inspectedAgent.employeeName === inspectedAgent.employeeId
+                        ? isEn ? 'Add Name' : 'إضافة اسم'
+                        : isEn ? 'Rename' : 'تعديل الاسم'}
+                    </span>
+                  </button>
+                )}
+                <span
+                  className="px-2 py-0.5 rounded-md text-[10px] font-mono font-bold"
+                  style={{ backgroundColor: t.cardBg, color: t.textMuted }}
+                  dir="ltr"
+                >
+                  {inspectedAgent.employeeId}
+                </span>
                 <span
                   className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold border"
                   style={{
