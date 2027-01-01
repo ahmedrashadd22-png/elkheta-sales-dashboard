@@ -46,6 +46,8 @@ export default function TargetPacingPanel({
   onInspectAgent,
   onSelectCycle,
   onOpenUploadModal,
+  activeSalesOnly = true,
+  onToggleActiveSalesOnly,
   availableMonths = [],
   startDate,
   endDate,
@@ -85,6 +87,8 @@ export default function TargetPacingPanel({
     hasCurrentCycleData,
     latestUploadedDate,
     isSimulatedPace,
+    hasDirectory,
+    excludedCounts,
     monthsCountInPeriod,
     peakMonth
   } = pacing;
@@ -665,7 +669,7 @@ export default function TargetPacingPanel({
         </div>
       )}
 
-      {/* 1B. Transparent Formula Basis Strip */}
+      {/* 1B. Transparent Formula & Roster Integrity Strip */}
       <div
         className="px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold"
         style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textSecondary }}
@@ -673,9 +677,38 @@ export default function TargetPacingPanel({
         <span>
           📐 <strong style={{ color: t.textPrimary }}>{isEn ? 'Calculation Basis:' : 'أساس الحسبة:'}</strong>{' '}
           {isEn
-            ? `Expected To-Date = Target (${fmtVal(effectiveTiers[targetConfig.activeTier])}${monthsCountInPeriod > 1 ? ` × ${monthsCountInPeriod} mo` : ''}) × (${elapsedWorkingDays}/${totalWorkingDays} work days) • Student CR% = Unique Students ÷ Leads (≤100%) • Weighted AOV: ${teamBenchmarks.avgAOV} EGP • Bundles: ${teamBenchmarks.avgBundlePct}%`
-            : `المتوقع حتى اليوم = التارجت (${fmtVal(effectiveTiers[targetConfig.activeTier])}${monthsCountInPeriod > 1 ? ` × ${monthsCountInPeriod} شهور` : ''}) × (${elapsedWorkingDays} ÷ ${totalWorkingDays} يوم عمل) • CR% = الطلاب الفريدين ÷ الليدز • متوسط AOV المرجّح: ${teamBenchmarks.avgAOV} ج • الباقات: ${teamBenchmarks.avgBundlePct}%`}
+            ? `Expected = Target (${fmtVal(effectiveTiers[targetConfig.activeTier])}${monthsCountInPeriod > 1 ? ` × ${monthsCountInPeriod} mo` : ''}) × (${elapsedWorkingDays}/${totalWorkingDays} days) • Student CR% • Weighted AOV: ${teamBenchmarks.avgAOV} EGP • Bundles: ${teamBenchmarks.avgBundlePct}%`
+            : `المتوقع = التارجت (${fmtVal(effectiveTiers[targetConfig.activeTier])}${monthsCountInPeriod > 1 ? ` × ${monthsCountInPeriod} شهور` : ''}) × (${elapsedWorkingDays} ÷ ${totalWorkingDays} يوم) • CR% طلاب • متوسط AOV مرجّح: ${teamBenchmarks.avgAOV} ج • باقات: ${teamBenchmarks.avgBundlePct}%`}
         </span>
+
+        {hasDirectory && onToggleActiveSalesOnly && (
+          <div className="flex flex-wrap items-center gap-2">
+            {activeSalesOnly && excludedCounts && excludedCounts.totalExcluded > 0 && (
+              <span
+                className="px-2.5 py-0.5 rounded-lg text-[10px] font-extrabold"
+                style={{ backgroundColor: t.goodSoft, color: t.good }}
+              >
+                {isEn
+                  ? `✅ Active Sales Only (${summary.totalReps}) • Excluded ${excludedCounts.inactiveCount} Inactive + ${excludedCounts.nonSalesCount} Coord/Data/Admin`
+                  : `✅ سيلز نشطين فقط (${summary.totalReps}) • مستبعد ${excludedCounts.inactiveCount} غير نشط + ${excludedCounts.nonSalesCount} كوردينيتور/داتا/أدمن`}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => onToggleActiveSalesOnly(!activeSalesOnly)}
+              className="px-2.5 py-1 rounded-lg border text-[10px] font-black cursor-pointer transition-all"
+              style={{
+                backgroundColor: activeSalesOnly ? t.cardBg : t.amberSoft,
+                borderColor: activeSalesOnly ? t.cardBorder : t.amber,
+                color: activeSalesOnly ? t.textPrimary : t.amber
+              }}
+            >
+              {activeSalesOnly
+                ? isEn ? 'Show All Roster' : 'إظهار الكل (بالمتوقفين والكوردينيتورز)'
+                : isEn ? 'Filter to Active Sales Only' : 'فلترة على السيلز النشطين فقط'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* 2. Executive Hero Command Deck (3 Visually Rich Cards) */}
@@ -1523,6 +1556,26 @@ export default function TargetPacingPanel({
                         <div className="min-w-0">
                           <div className="font-extrabold text-sm truncate flex items-center gap-1.5" style={{ color: t.textPrimary }}>
                             <span className="truncate">{item.employeeName}</span>
+                            {item.Is_Active === false && (
+                              <span
+                                className="px-1.5 py-0.2 rounded-md text-[9px] font-black shrink-0"
+                                style={{ backgroundColor: t.BerrySoft, color: t.berry }}
+                              >
+                                {isEn ? 'Inactive' : 'غير نشط'}
+                              </span>
+                            )}
+                            {item.Is_Active !== false && item.Role_Group && item.Role_Group !== 'SALES' && (
+                              <span
+                                className="px-1.5 py-0.2 rounded-md text-[9px] font-black shrink-0"
+                                style={{ backgroundColor: t.tealSoft, color: t.teal }}
+                              >
+                                {item.Role_Group === 'COORDINATOR'
+                                  ? isEn ? 'Coordinator' : 'كوردينيتور'
+                                  : item.Role_Group === 'DATA'
+                                  ? 'Data Team'
+                                  : item.Role_Group}
+                              </span>
+                            )}
                             {item.hasCustomTarget && (
                               <span
                                 className="px-1.5 py-0.2 rounded-md text-[9px] font-black shrink-0"
@@ -1532,8 +1585,15 @@ export default function TargetPacingPanel({
                               </span>
                             )}
                           </div>
-                          <div className="text-[10px] font-mono truncate" style={{ color: t.textMuted }} dir="ltr">
-                            {item.employeeId} • {isEn ? `Stage ${item.assignedTier}` : `تارجت ${item.assignedTier}`}
+                          <div className="text-[10px] font-semibold truncate" style={{ color: t.textMuted }}>
+                            {item.Coordinator_Name ? (
+                              <span>
+                                {isEn ? `Coord: ${item.Coordinator_Name}` : `كوردينيتور: ${item.Coordinator_Name}`} •{' '}
+                              </span>
+                            ) : null}
+                            <span className="font-mono" dir="ltr">
+                              {isEn ? `Stage ${item.assignedTier}` : `تارجت ${item.assignedTier}`}
+                            </span>
                           </div>
                         </div>
 

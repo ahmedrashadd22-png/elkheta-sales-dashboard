@@ -841,6 +841,8 @@ export function computePerformanceFromCloudDb(
   const empList = db?.emp_list || [];
   const empCounts = db?.emp_counts || {};
   const empNames = db?.emp_names || {};
+  const empDirectory = db?.emp_directory && typeof db.emp_directory === 'object' ? db.emp_directory : {};
+  const hasEmpDirectory = Object.keys(empDirectory).length > 0;
   const phoneToIdx = db?.phone_to_idx || {};
   const parentMap = db?.parent_map || {};
 
@@ -974,6 +976,7 @@ export function computePerformanceFromCloudDb(
     min_date: minCandidates.length ? minCandidates.sort()[0] : null,
     max_date: maxCandidates.length ? maxCandidates.sort().reverse()[0] : null,
     available_months,
+    has_emp_directory: hasEmpDirectory,
     meta: db?.meta || {}
   };
 
@@ -1235,9 +1238,20 @@ export function computePerformanceFromCloudDb(
     const dominantType =
       denomStu === 0 ? 'none' : newPct >= 60 ? 'new' : renPct >= 60 ? 'renewal' : 'balanced';
 
+    const dirRec = empDirectory[empId] || null;
+    const roleGroup = dirRec ? String(dirRec.roleGroup || 'SALES') : 'SALES';
+    const isActive = dirRec ? Boolean(dirRec.active) : true;
+    const isActiveSales = dirRec ? Boolean(dirRec.active && roleGroup === 'SALES') : true;
+
     return {
       employeeId: empId,
       employeeName: String(empNames[empId] || '').trim() || empId,
+      Role_Group: roleGroup,
+      Raw_Role: dirRec ? String(dirRec.rawRole || '') : '',
+      Is_Active: isActive,
+      Is_Active_Sales: isActiveSales,
+      Coordinator_Id: dirRec ? String(dirRec.coordinatorId || '') : '',
+      Coordinator_Name: dirRec ? String(dirRec.coordinatorName || '') : '',
       Total_Leads: totalLeads,
       Fawry_Orders: fOrd,
       Fawry_Revenue: fRev,
@@ -2103,16 +2117,23 @@ export async function saveTargetConfigToCloud(nextConfigInput) {
 /**
  * Compute active sales reps' average Points & Revenue per business cycle (21 -> 20)
  * and identify the peak monthly average to serve as the smart default target.
+ * Automatically excludes Inactive/departed employees, Coordinators, Data Team, Admins, & Test accounts when emp_directory is available.
  */
-export function computeMonthlyPointsBenchmarks(db, egpPerPointInput = 250) {
+export function computeMonthlyPointsBenchmarks(
+  db,
+  egpPerPointInput = 250,
+  { activeSalesOnly = true } = {}
+) {
   const egpPerPoint = Number(egpPerPointInput) > 0 ? Number(egpPerPointInput) : 250;
   const intelPayments = Array.isArray(db?.intel_payments) ? db.intel_payments : [];
   const empList = db?.emp_list || [];
   const phoneToIdx = db?.phone_to_idx || {};
   const parentMap = db?.parent_map || {};
+  const empDirectory = db?.emp_directory && typeof db.emp_directory === 'object' ? db.emp_directory : {};
+  const hasDir = Object.keys(empDirectory).length > 0;
 
   if (!intelPayments.length || !empList.length) {
-    return { months: [], peakMonth: null };
+    return { months: [], peakMonth: null, filteredToActiveSales: false };
   }
 
   // Group matched revenue per (business cycle ym -> empId -> revenue)
@@ -2137,6 +2158,10 @@ export function computeMonthlyPointsBenchmarks(db, egpPerPointInput = 250) {
       resolveParent
     );
     if (!empId) continue;
+    if (hasDir && activeSalesOnly) {
+      const rec = empDirectory[empId];
+      if (!rec || !rec.active || rec.roleGroup !== 'SALES') continue;
+    }
 
     const yNum = parseInt(dt.slice(0, 4), 10);
     const mNum = parseInt(dt.slice(5, 7), 10);
@@ -2190,7 +2215,7 @@ export function computeMonthlyPointsBenchmarks(db, egpPerPointInput = 250) {
         medianPoints
       };
     })
-    .filter((m) => m.activeReps >= 10)
+    .filter((m) => m.activeReps >= 5)
     .sort((a, b) => b.ym.localeCompare(a.ym));
 
   const peakMonth = months.reduce(
@@ -2198,7 +2223,7 @@ export function computeMonthlyPointsBenchmarks(db, egpPerPointInput = 250) {
     null
   );
 
-  return { months, peakMonth };
+  return { months, peakMonth, filteredToActiveSales: Boolean(hasDir && activeSalesOnly) };
 }
 
 function diffDaysInclusive(startYmd, endYmd) {
@@ -2218,7 +2243,7 @@ export function computeTargetPacingAnalytics(
   dbSummary,
   periodSummary,
   targetConfigInput,
-  { startDate = '', endDate = '', benchmarks = null } = {}
+  { startDate = '', endDate = '', benchmarks = null, activeSalesOnly = true } = {}
 ) {
   const cfg = normalizeTargetConfig(targetConfigInput);
   const egpPerPoint = cfg.egpPerPoint;
@@ -2303,7 +2328,28 @@ export function computeTargetPacingAnalytics(
   const paceRatio = totalWorkingDays > 0 ? Math.min(1, elapsedWorkingDays / totalWorkingDays) : 1;
 
   // Active cohort benchmarks for Root-Cause Diagnostics (only reps with Leads or Orders)
-  const safeRows = Array.isArray(rows) ? rows : [];
+  const rawRows = Array.isArray(rows) ? rows : [];
+  const hasDirectory = Boolean(dbSummary?.has_emp_directory);
+  let inactiveCount = 0;
+  let nonSalesCount = 0;
+  let testCount = 0;
+  if (hasDirectory) {
+    for (let i = 0; i < rawRows.length; i++) {
+      const r = rawRows[i];
+      if (r.Role_Group === 'TEST') testCount += 1;
+      else if (r.Is_Active === false) inactiveCount += 1;
+      else if (r.Role_Group && r.Role_Group !== 'SALES') nonSalesCount += 1;
+    }
+  }
+  const excludedCounts = {
+    inactiveCount,
+    nonSalesCount,
+    testCount,
+    totalExcluded: inactiveCount + nonSalesCount + testCount
+  };
+  const safeRows =
+    hasDirectory && activeSalesOnly ? rawRows.filter((r) => r.Is_Active_Sales === true) : rawRows;
+
   const sellingPool = safeRows.filter((r) => (Number(r.Total_Revenue) || 0) > 0 && (Number(r.Total_Orders) || 0) > 0);
   const activePool = safeRows.filter((r) => (Number(r.Total_Revenue) || 0) > 0 || (Number(r.Total_Leads) || 0) > 0);
   const avgPool = sellingPool.length > 0 ? sellingPool : activePool;
@@ -2565,6 +2611,9 @@ export function computeTargetPacingAnalytics(
     hasCurrentCycleData,
     latestUploadedDate: dbSummary?.max_date || '',
     isSimulatedPace,
+    hasDirectory,
+    activeSalesOnly: Boolean(hasDirectory && activeSalesOnly),
+    excludedCounts,
     monthsCountInPeriod,
     totalWorkingDays,
     elapsedWorkingDays,
@@ -2733,6 +2782,8 @@ export function getAgentSubscriptionsDetails(db, targetEmpId, startDate = '', en
   const empList = db?.emp_list || [];
   const empCounts = db?.emp_counts || {};
   const empNames = db?.emp_names || {};
+  const empDirectory = db?.emp_directory && typeof db.emp_directory === 'object' ? db.emp_directory : {};
+  const hasEmpDirectory = Object.keys(empDirectory).length > 0;
   const phoneToIdx = db?.phone_to_idx || {};
   const parentMap = db?.parent_map || {};
 

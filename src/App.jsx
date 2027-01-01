@@ -95,6 +95,8 @@ function App() {
 
   const [activePage, setActivePage] = useState('overview'); // 'overview' | 'intelligence' | 'sources'
   const [overviewSubTab, setOverviewSubTab] = useState('leaderboard'); // 'leaderboard' | 'pacing'
+  const [rosterFilter, setRosterFilter] = useState('active_sales'); // 'active_sales' | 'all' | 'non_sales' | 'inactive'
+  const [pacingActiveSalesOnly, setPacingActiveSalesOnly] = useState(true);
 
   // Dynamic Target Pacing & Points Configuration (Synced with Supabase)
   const [targetConfig, setTargetConfig] = useState(() => getStoredTargetConfig(null));
@@ -334,20 +336,34 @@ function App() {
     Boolean(searchQuery.trim());
 
   const monthlyBenchmarks = useMemo(
-    () => computeMonthlyPointsBenchmarks(cloudDbState, egpPerPoint),
-    [cloudDbState, egpPerPoint]
+    () => computeMonthlyPointsBenchmarks(cloudDbState, egpPerPoint, { activeSalesOnly: pacingActiveSalesOnly }),
+    [cloudDbState, egpPerPoint, pacingActiveSalesOnly]
   );
 
-  // Compute live Target Pacing map for Leaderboard sort & inline badges
+  // Compute live Target Pacing map for Leaderboard sort & inline badges (strictly Active Sales Reps by default!)
   const fullPacingAnalytics = useMemo(
     () =>
       computeTargetPacingAnalytics(data, dbSummary, periodSummary, targetConfig, {
         startDate,
         endDate,
-        benchmarks: monthlyBenchmarks
+        benchmarks: monthlyBenchmarks,
+        activeSalesOnly: pacingActiveSalesOnly
       }),
-    [data, dbSummary, periodSummary, targetConfig, startDate, endDate, monthlyBenchmarks]
+    [data, dbSummary, periodSummary, targetConfig, startDate, endDate, monthlyBenchmarks, pacingActiveSalesOnly]
   );
+
+  const rosterCounts = useMemo(() => {
+    let activeSales = 0;
+    let nonSales = 0;
+    let inactive = 0;
+    for (let i = 0; i < data.length; i++) {
+      const r = data[i];
+      if (r.Is_Active === false || r.Role_Group === 'TEST') inactive += 1;
+      else if (r.Role_Group && r.Role_Group !== 'SALES') nonSales += 1;
+      else activeSales += 1;
+    }
+    return { total: data.length, activeSales, nonSales, inactive };
+  }, [data]);
 
   const pacingByEmpId = useMemo(() => {
     const m = new Map();
@@ -395,15 +411,25 @@ function App() {
 
   const filteredData = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    const base = !q
+    const hasDir = Boolean(dbSummary?.has_emp_directory);
+    const byRoster = !hasDir || rosterFilter === 'all'
       ? data
-      : data.filter(
+      : data.filter((row) => {
+          if (rosterFilter === 'active_sales') return row.Is_Active_Sales === true;
+          if (rosterFilter === 'non_sales') return row.Is_Active !== false && row.Role_Group && row.Role_Group !== 'SALES' && row.Role_Group !== 'TEST';
+          if (rosterFilter === 'inactive') return row.Is_Active === false || row.Role_Group === 'TEST';
+          return true;
+        });
+    const base = !q
+      ? byRoster
+      : byRoster.filter(
           (row) =>
             (row.employeeId && row.employeeId.toLowerCase().includes(q)) ||
-            (row.employeeName && row.employeeName.toLowerCase().includes(q))
+            (row.employeeName && row.employeeName.toLowerCase().includes(q)) ||
+            (row.Coordinator_Name && row.Coordinator_Name.toLowerCase().includes(q))
         );
     return sortRows(base);
-  }, [data, searchQuery, tableSortBy]);
+  }, [data, searchQuery, tableSortBy, rosterFilter, dbSummary]);
 
   // Teams Logic
   const selectedSet = useMemo(() => new Set(selectedAgentIds), [selectedAgentIds]);
@@ -863,7 +889,7 @@ function App() {
   const dispTotalRev = isTeamMode ? teamStats.totalRev : totalRevenue;
   const dispTotalOrd = isTeamMode ? teamStats.totalOrders : totalOrders;
   const dispPoints = Math.round((dispTotalRev / egpPerPoint) * 10) / 10;
-  const dispTopAgent = isTeamMode ? teamStats.topAgent : data[0] || null;
+  const dispTopAgent = isTeamMode ? teamStats.topAgent : filteredData[0] || data[0] || null;
 
   // Team-aware Target Pacing analytics (automatically scopes to selected Team when Team mode is active)
   const activePacingAnalytics = useMemo(() => {
@@ -871,9 +897,10 @@ function App() {
     return computeTargetPacingAnalytics(selectedRows, dbSummary, periodSummary, targetConfig, {
       startDate,
       endDate,
-      benchmarks: monthlyBenchmarks
+      benchmarks: monthlyBenchmarks,
+      activeSalesOnly: pacingActiveSalesOnly
     });
-  }, [isTeamMode, fullPacingAnalytics, selectedRows, dbSummary, periodSummary, targetConfig, startDate, endDate, monthlyBenchmarks]);
+  }, [isTeamMode, fullPacingAnalytics, selectedRows, dbSummary, periodSummary, targetConfig, startDate, endDate, monthlyBenchmarks, pacingActiveSalesOnly]);
 
   const activeCoachingAlertCount = useMemo(
     () =>
@@ -1929,6 +1956,8 @@ function App() {
                     configSaveMsg={targetConfigSaveMsg}
                     onInspectAgent={handleInspectAgent}
                     onOpenUploadModal={() => setShowUploadModal(true)}
+                    activeSalesOnly={pacingActiveSalesOnly}
+                    onToggleActiveSalesOnly={setPacingActiveSalesOnly}
                     onSelectCycle={(s, e) => {
                       setCustomDateMode(false);
                       setStartDate(s);
@@ -1952,78 +1981,112 @@ function App() {
                   style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
                 >
                   {/* Table Toolbar */}
-                  <div className="p-4 md:px-5 border-b flex flex-wrap items-center justify-between gap-3" style={{ borderColor: t.cardBorder }}>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-base font-black" style={{ color: t.textPrimary }}>
-                        {isEn
-                          ? `Sales Reps Leaderboard (${tableRowsToRender.length})`
-                          : `ترتيب موظفي السيلز (${tableRowsToRender.length})`}
-                      </h2>
-                      <div className="flex flex-wrap items-center gap-1">
+                  <div className="p-4 md:px-5 border-b space-y-2.5" style={{ borderColor: t.cardBorder }}>
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-base font-black" style={{ color: t.textPrimary }}>
+                          {isEn
+                            ? `Sales Reps Leaderboard (${tableRowsToRender.length})`
+                            : `ترتيب موظفي السيلز (${tableRowsToRender.length})`}
+                        </h2>
+                        <div className="flex flex-wrap items-center gap-1">
+                          {[
+                            { id: 'revenue', label: isEn ? '💰 Target' : '💰 التارجت', bg: t.accent },
+                            { id: 'pacing', label: isEn ? '🎯 Pacing %' : '🎯 نسبة التحقيق %', bg: t.plum },
+                            { id: 'new_students', label: isEn ? '🟢 Most New' : '🟢 الأكثر New', bg: t.good },
+                            { id: 'renewal_students', label: isEn ? '🔵 Most Renewal' : '🔵 الأكثر Renewal', bg: t.teal }
+                          ].map((s) => {
+                            const active = tableSortBy === s.id;
+                            return (
+                              <button
+                                key={s.id}
+                                onClick={() => setTableSortBy(s.id)}
+                                className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer transition-all"
+                                style={{
+                                  backgroundColor: active ? s.bg : t.inputBg,
+                                  borderColor: active ? s.bg : t.cardBorder,
+                                  color: active ? '#FDFBF7' : t.textSecondary
+                                }}
+                              >
+                                {s.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                        <div className="relative flex-1 md:w-60">
+                          <Search
+                            size={15}
+                            className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
+                            style={{ color: t.textMuted }}
+                          />
+                          <input
+                            type="text"
+                            placeholder={isEn ? 'Search rep, ID, or coordinator...' : 'ابحث بالاسم أو الكود أو الكوردينيتور...'}
+                            value={searchQuery}
+                            onChange={(e) => setSearchQuery(e.target.value)}
+                            className={`w-full ${isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'} py-2 rounded-xl border text-xs font-semibold focus:outline-none`}
+                            style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                          />
+                        </div>
+
+                        <button
+                          onClick={() => setShowChart((v) => !v)}
+                          className="px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                          style={{
+                            backgroundColor: showChart ? t.accentSoft : t.inputBg,
+                            borderColor: showChart ? t.accent : t.cardBorder,
+                            color: showChart ? t.accent : t.textSecondary
+                          }}
+                        >
+                          <BarChart3 size={14} />
+                          <span>{isEn ? 'Chart' : 'الرسم البياني'}</span>
+                        </button>
+
+                        <button
+                          onClick={() => exportRowsToExcel(filteredData, 'Sales_Team_Performance', 'All Sales Agents')}
+                          className="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                          style={{ backgroundColor: t.good, color: '#FDFBF7' }}
+                        >
+                          <Download size={14} />
+                          <span>Excel</span>
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Active Sales vs Coordinators/Data vs Inactive Roster Pills (from PostgreSQL Directory) */}
+                    {dbSummary?.has_emp_directory && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t text-[11px]" style={{ borderColor: t.cardBorder }}>
+                        <span className="font-extrabold" style={{ color: t.textMuted }}>
+                          {isEn ? 'Roster:' : 'تصفية الفريق:'}
+                        </span>
                         {[
-                          { id: 'revenue', label: isEn ? '💰 Target' : '💰 التارجت', bg: t.accent },
-                          { id: 'pacing', label: isEn ? '🎯 Pacing %' : '🎯 نسبة التحقيق %', bg: t.plum },
-                          { id: 'new_students', label: isEn ? '🟢 Most New' : '🟢 الأكثر New', bg: t.good },
-                          { id: 'renewal_students', label: isEn ? '🔵 Most Renewal' : '🔵 الأكثر Renewal', bg: t.teal }
-                        ].map((s) => {
-                          const active = tableSortBy === s.id;
+                          { id: 'active_sales', label: isEn ? `✅ Active Sales (${rosterCounts.activeSales})` : `✅ سيلز نشطين فقط (${rosterCounts.activeSales})`, color: t.good },
+                          { id: 'non_sales', label: isEn ? `🧭 Coord / Data / Admin (${rosterCounts.nonSales})` : `🧭 كوردينيتورز / داتا / أدمن (${rosterCounts.nonSales})`, color: t.teal },
+                          { id: 'inactive', label: isEn ? `🚫 Inactive / Left (${rosterCounts.inactive})` : `🚫 غير نشطين / مشوا (${rosterCounts.inactive})`, color: t.berry },
+                          { id: 'all', label: isEn ? `🌐 Everyone (${rosterCounts.total})` : `🌐 الكل (${rosterCounts.total})`, color: t.accent }
+                        ].map((rf) => {
+                          const act = rosterFilter === rf.id;
                           return (
                             <button
-                              key={s.id}
-                              onClick={() => setTableSortBy(s.id)}
-                              className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer transition-all"
+                              key={rf.id}
+                              type="button"
+                              onClick={() => setRosterFilter(rf.id)}
+                              className="px-2.5 py-1 rounded-xl border font-extrabold cursor-pointer transition-all"
                               style={{
-                                backgroundColor: active ? s.bg : t.inputBg,
-                                borderColor: active ? s.bg : t.cardBorder,
-                                color: active ? '#FDFBF7' : t.textSecondary
+                                backgroundColor: act ? rf.color : t.inputBg,
+                                borderColor: act ? rf.color : t.cardBorder,
+                                color: act ? '#FDFBF7' : t.textSecondary
                               }}
                             >
-                              {s.label}
+                              {rf.label}
                             </button>
                           );
                         })}
                       </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                      <div className="relative flex-1 md:w-60">
-                        <Search
-                          size={15}
-                          className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
-                          style={{ color: t.textMuted }}
-                        />
-                        <input
-                          type="text"
-                          placeholder={isEn ? 'Search by name or ID...' : 'ابحث باسم السيلز أو الكود...'}
-                          value={searchQuery}
-                          onChange={(e) => setSearchQuery(e.target.value)}
-                          className={`w-full ${isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'} py-2 rounded-xl border text-xs font-semibold focus:outline-none`}
-                          style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
-                        />
-                      </div>
-
-                      <button
-                        onClick={() => setShowChart((v) => !v)}
-                        className="px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                        style={{
-                          backgroundColor: showChart ? t.accentSoft : t.inputBg,
-                          borderColor: showChart ? t.accent : t.cardBorder,
-                          color: showChart ? t.accent : t.textSecondary
-                        }}
-                      >
-                        <BarChart3 size={14} />
-                        <span>{isEn ? 'Chart' : 'الرسم البياني'}</span>
-                      </button>
-
-                      <button
-                        onClick={() => exportRowsToExcel(filteredData, 'Sales_Team_Performance', 'All Sales Agents')}
-                        className="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                        style={{ backgroundColor: t.good, color: '#FDFBF7' }}
-                      >
-                        <Download size={14} />
-                        <span>Excel</span>
-                      </button>
-                    </div>
+                    )}
                   </div>
 
                   {/* Clean Table */}
@@ -2098,7 +2161,7 @@ function App() {
                         {tableRowsToRender.map((row, i) => {
                           const checked = selectedSet.has(row.employeeId);
                           const gRank = globalRankMap.get(row.employeeId) || i + 1;
-                          const displayRank = tableSortBy === 'revenue' ? gRank : i + 1;
+                          const displayRank = tableSortBy === 'revenue' && rosterFilter === 'all' ? gRank : i + 1;
                           const medal = displayRank === 1 ? '🥇' : displayRank === 2 ? '🥈' : displayRank === 3 ? '🥉' : '';
                           const newStu = row.New_Students || 0;
                           const renStu = row.Renewal_Students || 0;
@@ -2144,6 +2207,26 @@ function App() {
                                           >
                                             {row.employeeName || row.employeeId}
                                           </div>
+                                          {row.Is_Active === false && (
+                                            <span
+                                              className="px-1.5 py-0.2 rounded-md text-[9px] font-black shrink-0"
+                                              style={{ backgroundColor: t.BerrySoft, color: t.berry }}
+                                            >
+                                              {isEn ? 'Inactive' : 'غير نشط'}
+                                            </span>
+                                          )}
+                                          {row.Is_Active !== false && row.Role_Group && row.Role_Group !== 'SALES' && (
+                                            <span
+                                              className="px-1.5 py-0.2 rounded-md text-[9px] font-black shrink-0"
+                                              style={{ backgroundColor: t.tealSoft, color: t.teal }}
+                                            >
+                                              {row.Role_Group === 'COORDINATOR'
+                                                ? isEn ? 'Coordinator' : 'كوردينيتور'
+                                                : row.Role_Group === 'DATA'
+                                                ? 'Data Team'
+                                                : row.Role_Group}
+                                            </span>
+                                          )}
                                           <button
                                             type="button"
                                             onClick={(e) => handleOpenNamesModal(row.employeeId, e)}
@@ -2165,8 +2248,13 @@ function App() {
                                             {isUnnamed && <span>{isEn ? 'Add Name' : 'إضافة اسم'}</span>}
                                           </button>
                                         </div>
-                                        <div className="text-[10px] font-mono truncate" style={{ color: t.textMuted }} dir="ltr">
-                                          {row.employeeId}
+                                        <div className="text-[10px] font-semibold truncate" style={{ color: t.textMuted }}>
+                                          {row.Coordinator_Name ? (
+                                            <span>{row.Coordinator_Name} • </span>
+                                          ) : null}
+                                          <span className="font-mono" dir="ltr">
+                                            {row.employeeId}
+                                          </span>
                                         </div>
                                       </div>
                                       <button
