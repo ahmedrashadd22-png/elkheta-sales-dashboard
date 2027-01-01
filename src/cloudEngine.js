@@ -2489,72 +2489,124 @@ export function normalizeIntelSubject(raw, isBundle = false, track = 'AR') {
 const AR_TRACK_ONLY_SUBJECTS = new Set(Object.values(TRACK_SPLIT_SUBJECT_MAP).map((x) => x.AR));
 const EN_TRACK_ONLY_SUBJECTS = new Set(Object.values(TRACK_SPLIT_SUBJECT_MAP).map((x) => x.EN));
 
-const LITERARY_ONLY_S2_S3 = new Set([
-  'Geography (جغرافيا)',
-  'Psychology (علم نفس)',
-  'Philosophy (فلسفة)',
-  'إحصاء (عربي)',
-  'Statistics (إحصاء - لغات)'
-]);
-
-const SCIENTIFIC_ONLY_S2_S3 = new Set([
-  'فيزياء (عربي)',
-  'Physics (فيزياء - لغات)',
-  'كيمياء (عربي)',
-  'Chemistry (كيمياء - لغات)',
-  'أحياء (عربي)',
-  'Biology (أحياء - لغات)',
-  'رياضة بحتة (عربي)',
-  'Pure Math (بحتة - لغات)',
-  'رياضة تطبيقية (عربي)',
-  'Applied Math (تطبيقية - لغات)'
-]);
-
 const SECOND_LANG_SET = new Set(['French (فرنساوي)', 'German (ألماني)']);
+const BIO_SUBJECT_SET = new Set(['أحياء (عربي)', 'Biology (أحياء - لغات)']);
+const PURE_MATH_SUBJECT_SET = new Set(['رياضة بحتة (عربي)', 'Pure Math (بحتة - لغات)']);
+const APPLIED_MATH_SUBJECT_SET = new Set(['رياضة تطبيقية (عربي)', 'Applied Math (تطبيقية - لغات)']);
+const GEN_MATH_SUBJECT_SET = new Set(['رياضيات (عربي)', 'Math (ماث - لغات)']);
+const PHYS_SUBJECT_SET = new Set(['فيزياء (عربي)', 'Physics (فيزياء - لغات)']);
+const CHEM_SUBJECT_SET = new Set(['كيمياء (عربي)', 'Chemistry (كيمياء - لغات)']);
+const ART_ONLY_S3_SET = new Set(['History (تاريخ)', 'Geography (جغرافيا)', 'إحصاء (عربي)', 'Statistics (إحصاء - لغات)']);
+const SCI_ONLY_S2_SET = new Set([...CHEM_SUBJECT_SET, ...APPLIED_MATH_SUBJECT_SET]);
+const SCI_ONLY_S3_SET = new Set([
+  ...PHYS_SUBJECT_SET,
+  ...CHEM_SUBJECT_SET,
+  ...BIO_SUBJECT_SET,
+  ...PURE_MATH_SUBJECT_SET,
+  ...APPLIED_MATH_SUBJECT_SET
+]);
 
-function areSubjectsCompatibleInGrade(grade, s1, s2) {
-  if (!s1 || !s2 || s1 === s2) return false;
-  // A student cannot be in both Arabic school (AR) and Language school (EN) simultaneously
-  if (
-    (AR_TRACK_ONLY_SUBJECTS.has(s1) && EN_TRACK_ONLY_SUBJECTS.has(s2)) ||
-    (EN_TRACK_ONLY_SUBJECTS.has(s1) && AR_TRACK_ONLY_SUBJECTS.has(s2))
-  ) {
-    return false;
+const GRADE_ALLOWED_SUBJECTS = {
+  J4: new Set(['Arabic (عربي)', 'English (إنجليزي)', 'Social Studies (دراسات)', 'علوم (عربي)', 'Science (ساينس - لغات)', 'رياضيات (عربي)', 'Math (ماث - لغات)']),
+  J5: new Set(['Arabic (عربي)', 'English (إنجليزي)', 'Social Studies (دراسات)', 'علوم (عربي)', 'Science (ساينس - لغات)', 'رياضيات (عربي)', 'Math (ماث - لغات)']),
+  J6: new Set(['Arabic (عربي)', 'English (إنجليزي)', 'Social Studies (دراسات)', 'علوم (عربي)', 'Science (ساينس - لغات)', 'رياضيات (عربي)', 'Math (ماث - لغات)']),
+  M1: new Set(['Arabic (عربي)', 'English (إنجليزي)', 'Social Studies (دراسات)', 'علوم (عربي)', 'Science (ساينس - لغات)', 'رياضيات (عربي)', 'Math (ماث - لغات)']),
+  M2: new Set(['Arabic (عربي)', 'English (إنجليزي)', 'Social Studies (دراسات)', 'علوم (عربي)', 'Science (ساينس - لغات)', 'رياضيات (عربي)', 'Math (ماث - لغات)']),
+  M3: new Set(['Arabic (عربي)', 'English (إنجليزي)', 'Social Studies (دراسات)', 'علوم (عربي)', 'Science (ساينس - لغات)', 'رياضيات (عربي)', 'Math (ماث - لغات)']),
+  S1: new Set([
+    'Arabic (عربي)', 'English (إنجليزي)', 'French (فرنساوي)', 'German (ألماني)',
+    'History (تاريخ)', 'Philosophy (فلسفة)',
+    'رياضيات (عربي)', 'Math (ماث - لغات)', 'علوم متكاملة (عربي)', 'Integrated Science (علوم متكاملة - لغات)'
+  ]),
+  S2: new Set([
+    'Arabic (عربي)', 'English (إنجليزي)', 'French (فرنساوي)', 'German (ألماني)',
+    'History (تاريخ)', 'Geography (جغرافيا)', 'Psychology (علم نفس)',
+    'رياضيات (عربي)', 'Math (ماث - لغات)',
+    'رياضة بحتة (عربي)', 'Pure Math (بحتة - لغات)', 'رياضة تطبيقية (عربي)', 'Applied Math (تطبيقية - لغات)',
+    'فيزياء (عربي)', 'Physics (فيزياء - لغات)', 'كيمياء (عربي)', 'Chemistry (كيمياء - لغات)'
+  ]),
+  S3: new Set([
+    'Arabic (عربي)', 'English (إنجليزي)', 'French (فرنساوي)', 'German (ألماني)',
+    'History (تاريخ)', 'Geography (جغرافيا)', 'إحصاء (عربي)', 'Statistics (إحصاء - لغات)',
+    'فيزياء (عربي)', 'Physics (فيزياء - لغات)', 'كيمياء (عربي)', 'Chemistry (كيمياء - لغات)',
+    'أحياء (عربي)', 'Biology (أحياء - لغات)',
+    'رياضة بحتة (عربي)', 'Pure Math (بحتة - لغات)', 'رياضة تطبيقية (عربي)', 'Applied Math (تطبيقية - لغات)'
+  ])
+};
+
+export const TRACK_LABELS = {
+  AR: { ar: 'عربي (AR)', en: 'Arabic (AR)' },
+  EN: { ar: 'لغات (EN)', en: 'Languages (EN)' },
+  Shared: { ar: 'مشترك (AR/EN)', en: 'Shared (AR/EN)' }
+};
+
+export const STREAM_LABELS = {
+  General: { ar: 'عام', en: 'General' },
+  Shared: { ar: 'مشترك بين الشعب', en: 'Shared Streams' },
+  Baccalaureate: { ar: 'بكالوريا', en: 'Baccalaureate' },
+  Scientific: { ar: 'علمي', en: 'Scientific' },
+  Art: { ar: 'أدبي', en: 'Literary (Art)' },
+  SciBio: { ar: 'علمي علوم', en: 'Sci-Bio' },
+  SciMath: { ar: 'علمي رياضة', en: 'Sci-Math' },
+  SciCommon: { ar: 'علمي (علوم/رياضة)', en: 'Scientific (Common)' }
+};
+
+function detectSectionStream(grade, secUpper) {
+  if (grade === 'S2') {
+    if (secUpper.includes('BAC') || /\bBC\b/.test(secUpper)) return 'Baccalaureate';
+    if (/\bART\b/.test(secUpper)) return 'Art';
+    if (secUpper.includes('SCIENTIFIC') || /\bSC\b/.test(secUpper)) return 'Scientific';
+    return 'Shared';
   }
-  // A student does not take both French and German simultaneously
-  if (SECOND_LANG_SET.has(s1) && SECOND_LANG_SET.has(s2)) return false;
+  if (grade === 'S3') {
+    if (/\bART\b/.test(secUpper)) return 'Art';
+    if (secUpper.includes('SC SCN') || secUpper.includes('SC-SCN') || secUpper.includes('SCIENCE')) return 'SciBio';
+    if (secUpper.includes('SC MTH') || secUpper.includes('SC-MTH') || secUpper.includes('MATH')) return 'SciMath';
+    if ((/\bAR\b/.test(secUpper) || /\bEN\b/.test(secUpper)) && secUpper.includes('SHARED')) return 'SciCommon';
+    return 'Shared';
+  }
+  return 'General';
+}
 
-  if (grade === 'S2' || grade === 'S3') {
-    const isLit1 = LITERARY_ONLY_S2_S3.has(s1) || (grade === 'S3' && s1 === 'History (تاريخ)');
-    const isLit2 = LITERARY_ONLY_S2_S3.has(s2) || (grade === 'S3' && s2 === 'History (تاريخ)');
-    const isSci1 = SCIENTIFIC_ONLY_S2_S3.has(s1);
-    const isSci2 = SCIENTIFIC_ONLY_S2_S3.has(s2);
-    // Literary (أدبي) cannot pair with Scientific (علمي)
-    if ((isLit1 && isSci2) || (isSci1 && isLit2)) return false;
+function getItemsetAcademicContext(grade, items) {
+  const hasAR = items.some((s) => AR_TRACK_ONLY_SUBJECTS.has(s));
+  const hasEN = items.some((s) => EN_TRACK_ONLY_SUBJECTS.has(s));
+  const track = hasAR ? 'AR' : hasEN ? 'EN' : 'Shared';
 
-    // In S3, Biology (علمي علوم) cannot pair with Pure/Applied Math (علمي رياضة)
-    const isBio1 = s1 === 'أحياء (عربي)' || s1 === 'Biology (أحياء - لغات)';
-    const isBio2 = s2 === 'أحياء (عربي)' || s2 === 'Biology (أحياء - لغات)';
-    const isMathBranch1 =
-      s1 === 'رياضة بحتة (عربي)' ||
-      s1 === 'Pure Math (بحتة - لغات)' ||
-      s1 === 'رياضة تطبيقية (عربي)' ||
-      s1 === 'Applied Math (تطبيقية - لغات)';
-    const isMathBranch2 =
-      s2 === 'رياضة بحتة (عربي)' ||
-      s2 === 'Pure Math (بحتة - لغات)' ||
-      s2 === 'رياضة تطبيقية (عربي)' ||
-      s2 === 'Applied Math (تطبيقية - لغات)';
-    if ((isBio1 && isMathBranch2) || (isBio2 && isMathBranch1)) {
-      return false;
-    }
+  let stream = 'General';
+  if (grade === 'S2') {
+    if (items.some((s) => GEN_MATH_SUBJECT_SET.has(s))) stream = 'Baccalaureate';
+    else if (items.some((s) => SCI_ONLY_S2_SET.has(s))) stream = 'Scientific';
+    else if (items.includes('Geography (جغرافيا)')) stream = 'Art';
+    else if (items.includes('Psychology (علم نفس)')) stream = 'ArtOrBac';
+    else if (items.some((s) => PHYS_SUBJECT_SET.has(s))) stream = 'SciOrBac';
+    else if (items.some((s) => PURE_MATH_SUBJECT_SET.has(s))) stream = 'SciOrArt';
+    else stream = 'Shared';
+  } else if (grade === 'S3') {
+    if (items.some((s) => ART_ONLY_S3_SET.has(s))) stream = 'Art';
+    else if (items.some((s) => BIO_SUBJECT_SET.has(s))) stream = 'SciBio';
+    else if (items.some((s) => PURE_MATH_SUBJECT_SET.has(s) || APPLIED_MATH_SUBJECT_SET.has(s))) stream = 'SciMath';
+    else if (items.some((s) => PHYS_SUBJECT_SET.has(s) || CHEM_SUBJECT_SET.has(s))) stream = 'SciCommon';
+    else stream = 'Shared';
+  }
+  return { track, stream };
+}
 
-    // General Math and Pure Math in S2 are the same subject family (not a cross-sell pair)
-    const isGenMath1 = s1 === 'رياضيات (عربي)' || s1 === 'Math (ماث - لغات)';
-    const isGenMath2 = s2 === 'رياضيات (عربي)' || s2 === 'Math (ماث - لغات)';
-    if ((isGenMath1 && isMathBranch2) || (isGenMath2 && isMathBranch1)) {
-      return false;
-    }
+function isBasketInItemsetCohort(basket, itemTrack, itemStream) {
+  if (itemTrack === 'AR' && basket.track === 'EN') return false;
+  if (itemTrack === 'EN' && basket.track === 'AR') return false;
+  if (basket.grade === 'S2') {
+    if (itemStream === 'Baccalaureate' && basket.stream !== 'Baccalaureate' && basket.stream !== 'Shared') return false;
+    if (itemStream === 'Scientific' && basket.stream !== 'Scientific' && basket.stream !== 'Shared') return false;
+    if (itemStream === 'Art' && basket.stream !== 'Art' && basket.stream !== 'Shared') return false;
+    if (itemStream === 'ArtOrBac' && basket.stream === 'Scientific') return false;
+    if (itemStream === 'SciOrBac' && basket.stream === 'Art') return false;
+    if (itemStream === 'SciOrArt' && basket.stream === 'Baccalaureate') return false;
+  } else if (basket.grade === 'S3') {
+    if (itemStream === 'Art' && basket.stream !== 'Art' && basket.stream !== 'Shared') return false;
+    if (itemStream === 'SciBio' && basket.stream !== 'SciBio' && basket.stream !== 'SciCommon' && basket.stream !== 'Shared') return false;
+    if (itemStream === 'SciMath' && basket.stream !== 'SciMath' && basket.stream !== 'SciCommon' && basket.stream !== 'Shared') return false;
+    if (itemStream === 'SciCommon' && basket.stream === 'Art') return false;
   }
   return true;
 }
@@ -2568,7 +2620,8 @@ export function parseStructuredProductCode(itemStr) {
   const gRaw = parts[0].toUpperCase();
   const grade = GRADE_META[gRaw] ? gRaw : 'Other';
   const tRaw = parts[1].toUpperCase();
-  const track = tRaw.startsWith('EN') ? 'EN' : tRaw.startsWith('SHARED') ? 'Shared' : 'AR';
+  const track = /\bEN\b/.test(tRaw) ? 'EN' : /\bAR\b/.test(tRaw) ? 'AR' : 'Shared';
+  const stream = detectSectionStream(grade, String(itemStr).toUpperCase());
   const durRaw = parts[2].toLowerCase();
   const duration =
     durRaw === 'term' ? 'Term' : durRaw === 'year' ? 'Year' : durRaw === 'quarter' ? 'Quarter' : 'Month';
@@ -2580,6 +2633,7 @@ export function parseStructuredProductCode(itemStr) {
   return {
     grade,
     track,
+    stream,
     duration,
     pkgType,
     tier,
@@ -2600,10 +2654,12 @@ export function parseVodafoneIntelRow(sec, pkg, sbj, reqT) {
     return structured;
   }
 
-  const gRaw = secS ? secS.split('-')[0].trim().toUpperCase() : '';
-  const grade = GRADE_META[gRaw] ? gRaw : 'Other';
   const secU = secS.toUpperCase();
-  const track = secU.includes('-EN') ? 'EN' : secU.includes('SHARED') ? 'Shared' : 'AR';
+  const gMatch = secU.match(/\b(J[4-6]|M[1-3]|S[1-3])\b/);
+  const grade = gMatch && GRADE_META[gMatch[1]] ? gMatch[1] : 'Other';
+  // Strict word-boundary track check so "-ART" never matches "AR" and "S3-AR-SHARED" keeps "AR"
+  const track = /\bEN\b/.test(secU) ? 'EN' : /\bAR\b/.test(secU) ? 'AR' : 'Shared';
+  const stream = detectSectionStream(grade, secU);
 
   const pkgL = pkgS.toLowerCase();
   const duration = pkgL.includes('term')
@@ -2621,6 +2677,7 @@ export function parseVodafoneIntelRow(sec, pkg, sbj, reqT) {
   return {
     grade,
     track,
+    stream,
     duration,
     pkgType,
     tier,
@@ -2694,6 +2751,7 @@ export function computeProductAndCrossSellIntelligence(
       amount: val,
       grade: parsed.grade,
       track: parsed.track,
+      stream: parsed.stream || 'General',
       duration: parsed.duration,
       pkgType: parsed.pkgType,
       tier: parsed.tier,
@@ -2704,8 +2762,10 @@ export function computeProductAndCrossSellIntelligence(
     });
   }
 
-  // Group into Student Baskets (by studentPhone)
+  // Group into Student-Grade Baskets (by studentPhone + grade) so different grades on the same phone never merge
+  // Keep uniquePhonesSet strictly by studentPhone so KPI Unique Students & ARPU never inflate
   const basketsMap = new Map();
+  const uniquePhonesSet = new Set();
   let totalRevenue = 0;
   let monthOrders = 0;
   let monthRev = 0;
@@ -2730,6 +2790,7 @@ export function computeProductAndCrossSellIntelligence(
 
   for (let i = 0; i < transactions.length; i++) {
     const tx = transactions[i];
+    uniquePhonesSet.add(tx.studentPhone);
     totalRevenue += tx.amount;
 
     if (tx.duration === 'Term') {
@@ -2771,14 +2832,18 @@ export function computeProductAndCrossSellIntelligence(
       upgradeRev += tx.amount;
     }
 
-    let b = basketsMap.get(tx.studentPhone);
+    const basketKey = `${tx.studentPhone}|${tx.grade}`;
+    let b = basketsMap.get(basketKey);
     if (!b) {
       b = {
         studentPhone: tx.studentPhone,
         parentPhone: tx.parentPhone || '',
         studentName: tx.studentName || '',
         grade: tx.grade,
+        tracksSet: new Set(),
+        streamsSet: new Set(),
         track: tx.track,
+        stream: tx.stream || 'General',
         empId: tx.empId,
         empName: tx.empName,
         totalPaid: 0,
@@ -2794,11 +2859,14 @@ export function computeProductAndCrossSellIntelligence(
         hasUpgrade: false,
         latestDate: tx.date || ''
       };
-      basketsMap.set(tx.studentPhone, b);
+      basketsMap.set(basketKey, b);
     }
     if (!b.studentName && tx.studentName) b.studentName = tx.studentName;
     if (!b.parentPhone && tx.parentPhone && tx.parentPhone !== tx.studentPhone) b.parentPhone = tx.parentPhone;
-    if (b.grade === 'Other' && tx.grade !== 'Other') b.grade = tx.grade;
+    if (tx.track && tx.track !== 'Shared') b.tracksSet.add(tx.track);
+    if (AR_TRACK_ONLY_SUBJECTS.has(tx.subject)) b.tracksSet.add('AR');
+    if (EN_TRACK_ONLY_SUBJECTS.has(tx.subject)) b.tracksSet.add('EN');
+    if (tx.stream && tx.stream !== 'General' && tx.stream !== 'Shared') b.streamsSet.add(tx.stream);
     if (!b.empId && tx.empId) {
       b.empId = tx.empId;
       b.empName = tx.empName;
@@ -2819,24 +2887,42 @@ export function computeProductAndCrossSellIntelligence(
     if (tx.date && tx.date > b.latestDate) b.latestDate = tx.date;
   }
 
-  const allBaskets = Array.from(basketsMap.values());
-  const totalUniqueStudents = allBaskets.length;
+  const allBaskets = Array.from(basketsMap.values()).map((b) => {
+    const resolvedTrack =
+      b.tracksSet.has('AR') && b.tracksSet.has('EN')
+        ? 'AR/EN (تعارض)'
+        : b.tracksSet.has('EN')
+        ? 'EN'
+        : b.tracksSet.has('AR')
+        ? 'AR'
+        : 'Shared';
+    const resolvedStream =
+      b.streamsSet.size === 1
+        ? Array.from(b.streamsSet)[0]
+        : b.streamsSet.size > 1
+        ? Array.from(b.streamsSet).join(' / ')
+        : b.grade === 'S2' || b.grade === 'S3'
+        ? 'Shared'
+        : 'General';
+    return { ...b, track: resolvedTrack, stream: resolvedStream };
+  });
+
+  const totalUniqueStudents = uniquePhonesSet.size;
   const totalTxCount = transactions.length;
   totalRevenue = Math.round(totalRevenue * 100) / 100;
   const avgRevenuePerStudent = totalUniqueStudents > 0 ? Math.round((totalRevenue / totalUniqueStudents) * 100) / 100 : 0;
   const avgOrderValue = totalTxCount > 0 ? Math.round((totalRevenue / totalTxCount) * 100) / 100 : 0;
 
-  let multiSubjectStudents = 0;
-  let multiOrBundleStudents = 0;
-  let totalDistinctSubjectsAcrossStudents = 0;
-
+  const multiSubjectPhonesSet = new Set();
+  const multiOrBundlePhonesSet = new Set();
   for (let i = 0; i < allBaskets.length; i++) {
     const b = allBaskets[i];
     const singleCount = b.singleSubjectsSet.size;
-    totalDistinctSubjectsAcrossStudents += Math.max(1, b.allSubjectsSet.size);
-    if (singleCount >= 2) multiSubjectStudents += 1;
-    if (singleCount >= 2 || b.hasBundle) multiOrBundleStudents += 1;
+    if (singleCount >= 2 && b.track !== 'AR/EN (تعارض)') multiSubjectPhonesSet.add(b.studentPhone);
+    if ((singleCount >= 2 && b.track !== 'AR/EN (تعارض)') || b.hasBundle) multiOrBundlePhonesSet.add(b.studentPhone);
   }
+  const multiSubjectStudents = multiSubjectPhonesSet.size;
+  const multiOrBundleStudents = multiOrBundlePhonesSet.size;
 
   const avgBasketSize =
     totalUniqueStudents > 0 ? Math.round((totalTxCount / totalUniqueStudents) * 100) / 100 : 0;
@@ -2995,129 +3081,277 @@ export function computeProductAndCrossSellIntelligence(
     .sort((a, b) => b.uniqueStudents - a.uniqueStudents || b.revenue - a.revenue);
 
   // ==========================================================================
-  // 2. MARKET BASKET ANALYSIS (SUBJECT AFFINITY: PAIRS & TRIPLES)
+  // 2. MARKET BASKET ANALYSIS (ACADEMICALLY ISOLATED BY GRADE + TRACK + STREAM)
   // ==========================================================================
-  // Group single-subject baskets strictly by (studentPhone + grade) so siblings in different grades never mix
-  const gradeBasketsMap = new Map();
+  // Step 2A: Build raw (studentPhone | grade) single-subject baskets with per-subject revenue
+  const rawGradeBasketsMap = new Map();
+  let skippedOutOfGradeRows = 0;
+
   for (let i = 0; i < transactions.length; i++) {
     const tx = transactions[i];
     if (tx.pkgType !== 'Single' || tx.subject === 'All Subjects Bundle (باقة شاملة)') continue;
     const g = GRADE_META[tx.grade] ? tx.grade : 'Other';
     if (g === 'Other') continue;
-    const key = `${tx.studentPhone}|${g}`;
-    let gb = gradeBasketsMap.get(key);
-    if (!gb) {
-      gb = { grade: g, singleSubjectsSet: new Set(), totalSinglePaid: 0 };
-      gradeBasketsMap.set(key, gb);
+    if (GRADE_ALLOWED_SUBJECTS[g] && !GRADE_ALLOWED_SUBJECTS[g].has(tx.subject)) {
+      skippedOutOfGradeRows += 1;
+      continue;
     }
+
+    const key = `${tx.studentPhone}|${g}`;
+    let gb = rawGradeBasketsMap.get(key);
+    if (!gb) {
+      gb = {
+        studentPhone: tx.studentPhone,
+        grade: g,
+        tracksSet: new Set(),
+        streamsSet: new Set(),
+        singleSubjectsSet: new Set(),
+        revBySubj: {},
+        totalSinglePaid: 0
+      };
+      rawGradeBasketsMap.set(key, gb);
+    }
+    if (tx.track && tx.track !== 'Shared') gb.tracksSet.add(tx.track);
+    if (AR_TRACK_ONLY_SUBJECTS.has(tx.subject)) gb.tracksSet.add('AR');
+    if (EN_TRACK_ONLY_SUBJECTS.has(tx.subject)) gb.tracksSet.add('EN');
+    if (tx.stream && tx.stream !== 'General' && tx.stream !== 'Shared') gb.streamsSet.add(tx.stream);
     gb.singleSubjectsSet.add(tx.subject);
+    gb.revBySubj[tx.subject] = Math.round(((gb.revBySubj[tx.subject] || 0) + tx.amount) * 100) / 100;
     gb.totalSinglePaid = Math.round((gb.totalSinglePaid + tx.amount) * 100) / 100;
   }
 
-  const subjStudentCountsByGrade = {}; // key: `${grade}|${subj}` -> count of students
-  const gradeSingleStudentCounts = {}; // key: grade -> count of students with >=1 single subject
-  const pairCountsByGrade = {}; // key: `${grade}|${s1}|${s2}` -> { count, rev }
-  const tripleCountsByGrade = {}; // key: `${grade}|${s1}|${s2}|${s3}` -> { count, rev }
-
-  // Also track Global (ALL grades combined)
-  const subjStudentCountsAll = {};
+  // Step 2B: Academic Contradiction Quarantine (eliminates shared-wallet AR+EN, Sci+Lit, Bio+Math, Baccalaureate+Thanaweya collisions)
+  const cleanBasketsByGrade = {};
+  const gradeSingleStudentCounts = {};
   let allSingleStudentCount = 0;
-  const pairCountsAll = {};
-  const tripleCountsAll = {};
+  const basketQuarantine = {
+    totalRawBaskets: rawGradeBasketsMap.size,
+    cleanBaskets: 0,
+    quarantinedTotal: 0,
+    arEnConflict: 0,
+    streamConflict: 0,
+    secondLangConflict: 0,
+    megaWalletConflict: 0,
+    skippedOutOfGradeRows
+  };
 
-  gradeBasketsMap.forEach((gb) => {
-    const subjs = Array.from(gb.singleSubjectsSet).sort();
-    if (subjs.length === 0) return;
+  rawGradeBasketsMap.forEach((gb) => {
+    const subArr = Array.from(gb.singleSubjectsSet).sort();
+    if (subArr.length === 0) return;
 
-    const g = gb.grade;
-    gradeSingleStudentCounts[g] = (gradeSingleStudentCounts[g] || 0) + 1;
-    allSingleStudentCount += 1;
-
-    for (let j = 0; j < subjs.length; j++) {
-      const s = subjs[j];
-      const gk = `${g}|${s}`;
-      subjStudentCountsByGrade[gk] = (subjStudentCountsByGrade[gk] || 0) + 1;
-      subjStudentCountsAll[s] = (subjStudentCountsAll[s] || 0) + 1;
+    if (gb.tracksSet.has('AR') && gb.tracksSet.has('EN')) {
+      basketQuarantine.arEnConflict += 1;
+      basketQuarantine.quarantinedTotal += 1;
+      return;
+    }
+    if (subArr.filter((s) => SECOND_LANG_SET.has(s)).length >= 2) {
+      basketQuarantine.secondLangConflict += 1;
+      basketQuarantine.quarantinedTotal += 1;
+      return;
+    }
+    const maxLogicalSubj = ['J4', 'J5', 'J6', 'M1', 'M2', 'M3'].includes(gb.grade) ? 5 : 6;
+    if (subArr.length > maxLogicalSubj) {
+      basketQuarantine.megaWalletConflict += 1;
+      basketQuarantine.quarantinedTotal += 1;
+      return;
     }
 
-    if (subjs.length >= 2) {
-      for (let j = 0; j < subjs.length; j++) {
-        for (let k = j + 1; k < subjs.length; k++) {
-          const s1 = subjs[j];
-          const s2 = subjs[k];
-          if (!areSubjectsCompatibleInGrade(g, s1, s2)) continue;
-          const pk = `${g}|${s1}|${s2}`;
-          if (!pairCountsByGrade[pk]) pairCountsByGrade[pk] = { grade: g, s1, s2, count: 0, rev: 0 };
-          pairCountsByGrade[pk].count += 1;
-          pairCountsByGrade[pk].rev = Math.round((pairCountsByGrade[pk].rev + gb.totalSinglePaid) * 100) / 100;
+    let resolvedStream = 'General';
+    if (gb.grade === 'S2') {
+      const hasBac = gb.streamsSet.has('Baccalaureate') || subArr.some((s) => GEN_MATH_SUBJECT_SET.has(s));
+      const hasArt = gb.streamsSet.has('Art') || subArr.includes('Geography (جغرافيا)');
+      const hasSci = gb.streamsSet.has('Scientific') || subArr.some((s) => SCI_ONLY_S2_SET.has(s));
+      const hasPsych = subArr.includes('Psychology (علم نفس)');
+      const hasPhys = subArr.some((s) => PHYS_SUBJECT_SET.has(s));
+      const hasPureM = subArr.some((s) => PURE_MATH_SUBJECT_SET.has(s));
 
-          const ak = `${s1}|${s2}`;
-          if (!pairCountsAll[ak]) pairCountsAll[ak] = { grade: 'ALL', s1, s2, count: 0, rev: 0 };
-          pairCountsAll[ak].count += 1;
-          pairCountsAll[ak].rev = Math.round((pairCountsAll[ak].rev + gb.totalSinglePaid) * 100) / 100;
-        }
+      if (
+        (hasBac && hasSci) ||
+        (hasBac && hasArt) ||
+        (hasArt && hasSci) ||
+        (hasBac && hasPureM) ||
+        (hasArt && hasPhys) ||
+        (hasPsych && (hasSci || hasPhys))
+      ) {
+        basketQuarantine.streamConflict += 1;
+        basketQuarantine.quarantinedTotal += 1;
+        return;
       }
+
+      if (hasBac) resolvedStream = 'Baccalaureate';
+      else if (hasArt) resolvedStream = 'Art';
+      else if (hasSci) resolvedStream = 'Scientific';
+      else resolvedStream = 'Shared';
+    } else if (gb.grade === 'S3') {
+      const hasArt = gb.streamsSet.has('Art') || subArr.some((s) => ART_ONLY_S3_SET.has(s));
+      const hasBio = gb.streamsSet.has('SciBio') || subArr.some((s) => BIO_SUBJECT_SET.has(s));
+      const hasMath =
+        gb.streamsSet.has('SciMath') ||
+        subArr.some((s) => PURE_MATH_SUBJECT_SET.has(s) || APPLIED_MATH_SUBJECT_SET.has(s));
+      const hasSciCommon =
+        gb.streamsSet.has('SciCommon') ||
+        subArr.some((s) => PHYS_SUBJECT_SET.has(s) || CHEM_SUBJECT_SET.has(s));
+
+      if ((hasArt && (hasBio || hasMath || hasSciCommon)) || (hasBio && hasMath)) {
+        basketQuarantine.streamConflict += 1;
+        basketQuarantine.quarantinedTotal += 1;
+        return;
+      }
+
+      if (hasArt) resolvedStream = 'Art';
+      else if (hasBio) resolvedStream = 'SciBio';
+      else if (hasMath) resolvedStream = 'SciMath';
+      else if (hasSciCommon) resolvedStream = 'SciCommon';
+      else resolvedStream = 'Shared';
     }
 
-    if (subjs.length >= 3) {
-      for (let j = 0; j < subjs.length; j++) {
-        for (let k = j + 1; k < subjs.length; k++) {
-          for (let m = k + 1; m < subjs.length; m++) {
+    const resolvedTrack = gb.tracksSet.has('EN') ? 'EN' : gb.tracksSet.has('AR') ? 'AR' : 'Shared';
+    if (!cleanBasketsByGrade[gb.grade]) cleanBasketsByGrade[gb.grade] = [];
+    cleanBasketsByGrade[gb.grade].push({
+      grade: gb.grade,
+      track: resolvedTrack,
+      stream: resolvedStream,
+      subArr,
+      revBySubj: gb.revBySubj
+    });
+    gradeSingleStudentCounts[gb.grade] = (gradeSingleStudentCounts[gb.grade] || 0) + 1;
+    allSingleStudentCount += 1;
+    basketQuarantine.cleanBaskets += 1;
+  });
+
+  // Step 2C: Aggregate clean 2-Itemsets & 3-Itemsets with exact per-itemset revenue (no double-counting)
+  const pairCountsByCohort = {};
+  const tripleCountsByCohort = {};
+  const AMBIGUOUS_STREAM_KEYS = new Set(['Shared', 'ArtOrBac', 'SciOrBac', 'SciOrArt']);
+
+  Object.values(cleanBasketsByGrade).forEach((gradeList) => {
+    for (let bi = 0; bi < gradeList.length; bi++) {
+      const b = gradeList[bi];
+      const subjs = b.subArr;
+      const g = b.grade;
+
+      if (subjs.length >= 2) {
+        for (let j = 0; j < subjs.length; j++) {
+          for (let k = j + 1; k < subjs.length; k++) {
             const s1 = subjs[j];
             const s2 = subjs[k];
-            const s3 = subjs[m];
-            if (
-              !areSubjectsCompatibleInGrade(g, s1, s2) ||
-              !areSubjectsCompatibleInGrade(g, s1, s3) ||
-              !areSubjectsCompatibleInGrade(g, s2, s3)
-            ) {
-              continue;
+            const ctx = getItemsetAcademicContext(g, [s1, s2]);
+            const streamKey =
+              (g === 'S2' || g === 'S3') && AMBIGUOUS_STREAM_KEYS.has(ctx.stream) && b.stream !== 'Shared'
+                ? b.stream
+                : ctx.stream;
+            const pk = `${g}|${ctx.track}|${streamKey}|${s1}|${s2}`;
+            if (!pairCountsByCohort[pk]) {
+              pairCountsByCohort[pk] = { grade: g, track: ctx.track, stream: streamKey, s1, s2, count: 0, rev: 0 };
             }
-            const tk = `${g}|${s1}|${s2}|${s3}`;
-            if (!tripleCountsByGrade[tk]) tripleCountsByGrade[tk] = { grade: g, s1, s2, s3, count: 0, rev: 0 };
-            tripleCountsByGrade[tk].count += 1;
-            tripleCountsByGrade[tk].rev = Math.round((tripleCountsByGrade[tk].rev + gb.totalSinglePaid) * 100) / 100;
+            pairCountsByCohort[pk].count += 1;
+            const pairRev = (b.revBySubj[s1] || 0) + (b.revBySubj[s2] || 0);
+            pairCountsByCohort[pk].rev = Math.round((pairCountsByCohort[pk].rev + pairRev) * 100) / 100;
+          }
+        }
+      }
 
-            const tak = `${s1}|${s2}|${s3}`;
-            if (!tripleCountsAll[tak]) tripleCountsAll[tak] = { grade: 'ALL', s1, s2, s3, count: 0, rev: 0 };
-            tripleCountsAll[tak].count += 1;
-            tripleCountsAll[tak].rev = Math.round((tripleCountsAll[tak].rev + gb.totalSinglePaid) * 100) / 100;
+      if (subjs.length >= 3) {
+        for (let j = 0; j < subjs.length; j++) {
+          for (let k = j + 1; k < subjs.length; k++) {
+            for (let m = k + 1; m < subjs.length; m++) {
+              const s1 = subjs[j];
+              const s2 = subjs[k];
+              const s3 = subjs[m];
+              const ctx = getItemsetAcademicContext(g, [s1, s2, s3]);
+              const streamKey =
+                (g === 'S2' || g === 'S3') && AMBIGUOUS_STREAM_KEYS.has(ctx.stream) && b.stream !== 'Shared'
+                  ? b.stream
+                  : ctx.stream;
+              const tk = `${g}|${ctx.track}|${streamKey}|${s1}|${s2}|${s3}`;
+              if (!tripleCountsByCohort[tk]) {
+                tripleCountsByCohort[tk] = {
+                  grade: g,
+                  track: ctx.track,
+                  stream: streamKey,
+                  s1,
+                  s2,
+                  s3,
+                  count: 0,
+                  rev: 0
+                };
+              }
+              tripleCountsByCohort[tk].count += 1;
+              const tripleRev = (b.revBySubj[s1] || 0) + (b.revBySubj[s2] || 0) + (b.revBySubj[s3] || 0);
+              tripleCountsByCohort[tk].rev = Math.round((tripleCountsByCohort[tk].rev + tripleRev) * 100) / 100;
+            }
           }
         }
       }
     }
   });
 
+  // Step 2D: Cached cohort denominator lookup (Grade + Track + Stream) so Support, Confidence, & Lift never mix tracks or streams
+  const cohortStatsCache = new Map();
+  const getCohortStats = (grade, track, stream) => {
+    const ck = `${grade}|${track}|${stream}`;
+    if (cohortStatsCache.has(ck)) return cohortStatsCache.get(ck);
+    const pool = (cleanBasketsByGrade[grade] || []).filter((b) => isBasketInItemsetCohort(b, track, stream));
+    const subjCounts = {};
+    const pairCounts = {};
+    for (let i = 0; i < pool.length; i++) {
+      const subs = pool[i].subArr;
+      for (let j = 0; j < subs.length; j++) {
+        subjCounts[subs[j]] = (subjCounts[subs[j]] || 0) + 1;
+        for (let k = j + 1; k < subs.length; k++) {
+          const pk = `${subs[j]}|${subs[k]}`;
+          pairCounts[pk] = (pairCounts[pk] || 0) + 1;
+        }
+      }
+    }
+    const res = { N: pool.length || 1, subjCounts, pairCounts };
+    cohortStatsCache.set(ck, res);
+    return res;
+  };
+
   // Minimum threshold to filter out random 1-2 student coincidences (صدف فردية)
   const minPairStudents = totalUniqueStudents >= 5000 ? 10 : 3;
   const minTripleStudents = totalUniqueStudents >= 5000 ? 5 : 2;
 
-  // Build directional affinity rules & pair rows
+  const formatStreamLabel = (grade, stream) => {
+    if (grade !== 'S2' && grade !== 'S3') return '';
+    return STREAM_LABELS[stream]?.ar || '';
+  };
+
+  // Build directional affinity rules & 2-Itemset rows
   const affinityPairs = [];
-  Object.values(pairCountsByGrade).forEach((p) => {
+  Object.values(pairCountsByCohort).forEach((p) => {
     if (p.grade === 'Other') return;
     if (p.count < minPairStudents) return;
-    const totalG = gradeSingleStudentCounts[p.grade] || 1;
-    const countA = subjStudentCountsByGrade[`${p.grade}|${p.s1}`] || 1;
-    const countB = subjStudentCountsByGrade[`${p.grade}|${p.s2}`] || 1;
-    const confAtoB = Math.round((p.count / countA) * 1000) / 10;
-    const confBtoA = Math.round((p.count / countB) * 1000) / 10;
-    const supportPct = Math.round((p.count / totalG) * 1000) / 10;
-    const lift = Math.round((p.count / countA / (countB / totalG)) * 100) / 100;
+    const coh = getCohortStats(p.grade, p.track, p.stream);
+    const totalCohort = coh.N;
+    const countA = coh.subjCounts[p.s1] || 1;
+    const countB = coh.subjCounts[p.s2] || 1;
+    const confAtoB = Math.min(100, Math.round((p.count / countA) * 1000) / 10);
+    const confBtoA = Math.min(100, Math.round((p.count / countB) * 1000) / 10);
+    const supportPct = Math.round((p.count / totalCohort) * 1000) / 10;
+    const lift = Math.round(((p.count / countA) / (countB / totalCohort)) * 100) / 100;
 
-    // Order primary direction by higher confidence
     const primaryFrom = confAtoB >= confBtoA ? p.s1 : p.s2;
     const primaryTo = confAtoB >= confBtoA ? p.s2 : p.s1;
     const primaryConf = confAtoB >= confBtoA ? confAtoB : confBtoA;
     const reverseConf = confAtoB >= confBtoA ? confBtoA : confAtoB;
+    const trackLabel = TRACK_LABELS[p.track]?.ar || p.track;
+    const streamLabel = formatStreamLabel(p.grade, p.stream);
 
     affinityPairs.push({
       grade: p.grade,
       gradeLabel: GRADE_META[p.grade]?.label || p.grade,
+      track: p.track,
+      trackLabel,
+      stream: p.stream,
+      streamLabel,
+      contextBadge: streamLabel ? `${trackLabel} • ${streamLabel}` : trackLabel,
       subjectA: p.s1,
       subjectB: p.s2,
       coStudents: p.count,
-      gradeSingleStudents: totalG,
+      gradeSingleStudents: totalCohort,
+      cohortStudents: totalCohort,
       studentsA: countA,
       studentsB: countB,
       confAtoB,
@@ -3137,41 +3371,69 @@ export function computeProductAndCrossSellIntelligence(
 
   affinityPairs.sort((a, b) => b.coStudents - a.coStudents || b.primaryConf - a.primaryConf);
 
-  const affinityTriples = Object.values(tripleCountsByGrade)
+  // Build 3-Itemsets evaluating all 3 directional rules (A+B->C, A+C->B, B+C->A) to select the strongest rule + exact Lift
+  const affinityTriples = Object.values(tripleCountsByCohort)
     .filter((t) => t.grade !== 'Other' && t.count >= minTripleStudents)
     .map((t) => {
-      const totalG = gradeSingleStudentCounts[t.grade] || 1;
-      const supportPct = Math.round((t.count / totalG) * 1000) / 10;
-      const pairCount12 = pairCountsByGrade[`${t.grade}|${t.s1}|${t.s2}`]?.count || 1;
-      const confPairToThird = Math.round((t.count / pairCount12) * 1000) / 10;
+      const coh = getCohortStats(t.grade, t.track, t.stream);
+      const totalCohort = coh.N;
+      const supportPct = Math.round((t.count / totalCohort) * 1000) / 10;
+
+      const candidates = [
+        { from: [t.s1, t.s2], to: t.s3 },
+        { from: [t.s1, t.s3], to: t.s2 },
+        { from: [t.s2, t.s3], to: t.s1 }
+      ].map((cand) => {
+        const fSorted = [...cand.from].sort();
+        const pairCnt = coh.pairCounts[`${fSorted[0]}|${fSorted[1]}`] || 1;
+        const toCnt = coh.subjCounts[cand.to] || 1;
+        const conf = Math.min(100, Math.round((t.count / pairCnt) * 1000) / 10);
+        const lift = Math.round(((t.count / pairCnt) / (toCnt / totalCohort)) * 100) / 100;
+        return { fromA: fSorted[0], fromB: fSorted[1], to: cand.to, pairCnt, conf, lift };
+      });
+      candidates.sort((a, b) => b.conf - a.conf || b.lift - a.lift);
+      const best = candidates[0];
+      const trackLabel = TRACK_LABELS[t.track]?.ar || t.track;
+      const streamLabel = formatStreamLabel(t.grade, t.stream);
+
       return {
         grade: t.grade,
         gradeLabel: GRADE_META[t.grade]?.label || t.grade,
+        track: t.track,
+        trackLabel,
+        stream: t.stream,
+        streamLabel,
+        contextBadge: streamLabel ? `${trackLabel} • ${streamLabel}` : trackLabel,
         subjects: `${t.s1} + ${t.s2} + ${t.s3}`,
         s1: t.s1,
         s2: t.s2,
         s3: t.s3,
+        bestFrom: `${best.fromA} + ${best.fromB}`,
+        bestTo: best.to,
         coStudents: t.count,
-        gradeSingleStudents: totalG,
+        gradeSingleStudents: totalCohort,
+        cohortStudents: totalCohort,
         supportPct,
-        confPairToThird,
+        confPairToThird: best.conf,
+        lift: best.lift,
         combinedRevenue: t.rev,
-        statement: `${confPairToThird}% من طلبة (${t.s1} + ${t.s2}) بيكملوا معاهم المادة التالتة (${t.s3})`
+        statement: `${best.conf}% من طلبة (${best.fromA} + ${best.fromB}) بيكملوا معاهم المادة التالتة (${best.to})`
       };
     })
     .sort((a, b) => b.coStudents - a.coStudents || b.confPairToThird - a.confPairToThird);
 
   // ==========================================================================
-  // 3. CRM SMART POPUP RULES & READY BUNDLES GENERATOR
+  // 3. CRM SMART POPUP RULES & READY BUNDLES GENERATOR (TRACK & STREAM SAFE)
   // ==========================================================================
-  // For each (grade, triggerSubject), find the #1 and #2 highest-confidence companion subjects
-  const directionalMap = {}; // key: `${grade}|${triggerSubject}` -> array of { targetSubject, confPct, coStudents, lift }
+  const directionalMap = {}; // key: `${grade}|${track}|${stream}|${triggerSubject}`
   affinityPairs.forEach((p) => {
-    const k1 = `${p.grade}|${p.subjectA}`;
+    const k1 = `${p.grade}|${p.track}|${p.stream}|${p.subjectA}`;
     if (!directionalMap[k1]) directionalMap[k1] = [];
     directionalMap[k1].push({
       grade: p.grade,
       gradeLabel: p.gradeLabel,
+      track: p.track,
+      stream: p.stream,
       triggerSubject: p.subjectA,
       triggerStudents: p.studentsA,
       targetSubject: p.subjectB,
@@ -3180,11 +3442,13 @@ export function computeProductAndCrossSellIntelligence(
       lift: p.lift
     });
 
-    const k2 = `${p.grade}|${p.subjectB}`;
+    const k2 = `${p.grade}|${p.track}|${p.stream}|${p.subjectB}`;
     if (!directionalMap[k2]) directionalMap[k2] = [];
     directionalMap[k2].push({
       grade: p.grade,
       gradeLabel: p.gradeLabel,
+      track: p.track,
+      stream: p.stream,
       triggerSubject: p.subjectB,
       triggerStudents: p.studentsB,
       targetSubject: p.subjectA,
@@ -3204,6 +3468,8 @@ export function computeProductAndCrossSellIntelligence(
     crmRules.push({
       grade: best.grade,
       gradeLabel: best.gradeLabel,
+      track: best.track,
+      stream: best.stream,
       triggerSubject: best.triggerSubject,
       triggerStudents: best.triggerStudents,
       recommendedSubject: best.targetSubject,
@@ -3224,10 +3490,21 @@ export function computeProductAndCrossSellIntelligence(
 
   crmRules.sort((a, b) => b.coStudents - a.coStudents || b.confidencePct - a.confidencePct);
 
-  // Quick lookup for Next Best Offer per (grade, singleSubject)
+  // Quick track-and-stream-safe lookup for Next Best Offer per (grade, track, stream, singleSubject)
   const bestOfferLookup = {};
   crmRules.forEach((r) => {
-    bestOfferLookup[`${r.grade}|${r.triggerSubject}`] = r;
+    const exactKey = `${r.grade}|${r.track}|${r.stream}|${r.triggerSubject}`;
+    if (!bestOfferLookup[exactKey] || r.confidencePct > bestOfferLookup[exactKey].confidencePct) {
+      bestOfferLookup[exactKey] = r;
+    }
+    const trackKey = `${r.grade}|${r.track}|${r.triggerSubject}`;
+    if (!bestOfferLookup[trackKey] || r.coStudents > bestOfferLookup[trackKey].coStudents) {
+      bestOfferLookup[trackKey] = r;
+    }
+    const gradeKey = `${r.grade}|${r.triggerSubject}`;
+    if (!bestOfferLookup[gradeKey] || r.coStudents > bestOfferLookup[gradeKey].coStudents) {
+      bestOfferLookup[gradeKey] = r;
+    }
   });
 
   // ==========================================================================
@@ -3414,7 +3691,11 @@ export function computeProductAndCrossSellIntelligence(
 
     if (!b.hasBundle && singleArr.length === 1) {
       const s0 = singleArr[0];
-      const rule = bestOfferLookup[`${b.grade}|${s0}`];
+      const rule =
+        bestOfferLookup[`${b.grade}|${b.track}|${b.stream}|${s0}`] ||
+        bestOfferLookup[`${b.grade}|${b.track}|${s0}`] ||
+        bestOfferLookup[`${b.grade}|Shared|${s0}`] ||
+        bestOfferLookup[`${b.grade}|${s0}`];
       if (rule) {
         recommendedSubj = rule.recommendedSubject;
         ruleConfidence = rule.confidencePct;
@@ -3435,6 +3716,8 @@ export function computeProductAndCrossSellIntelligence(
       grade: b.grade,
       gradeLabel: GRADE_META[b.grade]?.label || b.grade,
       track: b.track,
+      stream: b.stream || 'General',
+      streamLabel: STREAM_LABELS[b.stream]?.ar || b.stream || 'عام',
       ordersCount: b.ordersCount,
       distinctSubjectsCount: allSubjArr.length,
       subjectsList: allSubjArr.join(' + '),
@@ -3512,6 +3795,7 @@ export function computeProductAndCrossSellIntelligence(
     globalSubjectRanking,
     gradeSingleStudentCounts,
     allSingleStudentCount,
+    basketQuality: basketQuarantine,
     affinityPairs,
     affinityTriples,
     crmRules,

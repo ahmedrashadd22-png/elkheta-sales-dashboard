@@ -61,6 +61,8 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
   // Search & Sort states inside tabs
   const [affinitySearch, setAffinitySearch] = useState('');
   const [affinityGradeFilter, setAffinityGradeFilter] = useState('ALL');
+  const [affinityViewMode, setAffinityViewMode] = useState('pairs'); // 'pairs' | 'triples'
+  const [affinityTrackFilter, setAffinityTrackFilter] = useState('ALL'); // 'ALL' | 'AR' | 'EN' | 'Shared'
   const [crmSearch, setCrmSearch] = useState('');
   const [agentSearch, setAgentSearch] = useState('');
   const [agentSortBy, setAgentSortBy] = useState('totalRevenue'); // 'totalRevenue' | 'arpu' | 'basketSize' | 'bundlePct' | 'termPct' | 'multiSubjectRatePct'
@@ -736,42 +738,45 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
       '2_ترتيب_المواد_والسنين'
     );
 
-    // Sheet 3: Market Basket (2-Subject Pairs Affinity)
+    // Sheet 3: Market Basket (2-Subject Pairs Affinity - Isolated by Grade + Track + Stream)
     const pairSheetRows = intel.affinityPairs.map((p, idx) => ({
       '#': idx + 1,
       'السنة الدراسية (Grade)': p.gradeLabel,
+      'المسار والشعبة (Track & Stream)': p.contextBadge || p.trackLabel || p.track,
       'المادة الأولى (Subject A)': p.subjectA,
       'المادة الثانية (Subject B)': p.subjectB,
       'طلاب مشتركين فيهما معاً': p.coStudents,
-      'إجمالي طلاب المواد المنفردة في السنة': p.gradeSingleStudents,
-      'نسبتهم من طلاب السنة %': `${p.supportPct}%`,
-      'الخلاصة التوضيحية للارتباط': p.headlineStatement,
+      'إجمالي طلاب نفس المسار والشعبة': p.cohortStudents || p.gradeSingleStudents,
+      'نسبتهم من نفس المسار %': `${p.supportPct}%`,
+      'أقوى قاعدة ارتباط (Confidence %)': p.headlineStatement,
       'نسبة (أ ⬅️ ب) %': `${p.confAtoB}%`,
       'نسبة (ب ⬅️ أ) %': `${p.confBtoA}%`,
       'قوة الارتباط (Lift)': p.lift,
-      'إجمالي إيراد السلة (Revenue EGP)': p.combinedRevenue
+      'إيراد المادتين الفعلي (Revenue EGP)': p.combinedRevenue
     }));
     XLSX.utils.book_append_sheet(
       wb,
-      createStyledSheet('3. ثنائيات المواد المرتبطة معاً (العربي منفصل عن اللغات)', filterSub, pairSheetRows),
+      createStyledSheet('3. ثنائيات المواد المرتبطة معاً (مفصولة بالسنة + المسار + الشعبة)', filterSub, pairSheetRows),
       '3_ثنائيات_المواد'
     );
 
-    // Sheet 4: 3-Subject Triples & Ready Bundles
+    // Sheet 4: 3-Subject Triples & Ready Bundles (Isolated by Grade + Track + Stream + Exact Lift)
     const tripleSheetRows = intel.affinityTriples.map((tr, idx) => ({
       '#': idx + 1,
       'السنة الدراسية (Grade)': tr.gradeLabel,
+      'المسار والشعبة (Track & Stream)': tr.contextBadge || tr.trackLabel || tr.track,
       'مجموعة الـ 3 مواد معاً (3-Subject Combo)': tr.subjects,
       'عدد الطلاب المشتركين في الـ 3 معاً': tr.coStudents,
-      'إجمالي طلاب المواد المنفردة في السنة': tr.gradeSingleStudents,
-      'نسبتهم من طلاب السنة %': `${tr.supportPct}%`,
+      'إجمالي طلاب نفس المسار والشعبة': tr.cohortStudents || tr.gradeSingleStudents,
+      'نسبتهم من نفس المسار %': `${tr.supportPct}%`,
       'نسبة إكمال المادة الثالثة %': `${tr.confPairToThird}%`,
-      'الخلاصة التوضيحية': tr.statement,
-      'إجمالي الإيراد بالجنيه (Revenue EGP)': tr.combinedRevenue
+      'قوة الارتباط (Lift)': tr.lift ?? '-',
+      'أقوى قاعدة إكمال للمادة الثالثة': tr.statement,
+      'إيراد الـ 3 مواد الفعلي (Revenue EGP)': tr.combinedRevenue
     }));
     XLSX.utils.book_append_sheet(
       wb,
-      createStyledSheet('4. ثلاثيات المواد الأكثر اشتراكاً معاً (عربي ولغات)', filterSub, tripleSheetRows),
+      createStyledSheet('4. ثلاثيات المواد الأكثر اشتراكاً معاً (مفصولة بالسنة + المسار + الشعبة)', filterSub, tripleSheetRows),
       '4_ثلاثيات_المواد'
     );
 
@@ -824,14 +829,15 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
       '5_أداء_السيلز_100%'
     );
 
-    // Sheet 6: Raw Student Baskets & Next Best Offer (Top 10,000 students)
+    // Sheet 6: Raw Student Baskets & Next Best Offer (Separated by Student Phone + Grade)
     const basketSheetRows = intel.studentBasketsList.map((b, idx) => ({
       '#': idx + 1,
       'رقم الطالب الأساسي': b.studentPhone,
       'رقم ولي الأمر / البيمنت': b.parentPhone || b.studentPhone,
       'اسم الطالب': b.studentName,
       'السنة الدراسية': b.gradeLabel,
-      'الشعبة': b.track,
+      'المسار (AR/EN)': b.track,
+      'الشعبة (Stream)': b.streamLabel || 'عام',
       'عدد الاشتراكات': b.ordersCount,
       'عدد المواد': b.distinctSubjectsCount,
       'المواد والباقات المشترك بها': b.subjectsList,
@@ -846,7 +852,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
     }));
     XLSX.utils.book_append_sheet(
       wb,
-      createStyledSheet('6. سلة مشتريات كل طالب والاقتراح البيعي القادم', filterSub, basketSheetRows),
+      createStyledSheet('6. سلة مشتريات كل طالب حسب السنة الدراسية والاقتراح البيعي القادم', filterSub, basketSheetRows),
       '6_سلة_مشتريات_الطلاب'
     );
 
@@ -983,24 +989,28 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
 
   const filteredPairs = intel.affinityPairs.filter((p) => {
     if (effectiveAffinityGrade !== 'ALL' && p.grade !== effectiveAffinityGrade) return false;
+    if (affinityTrackFilter !== 'ALL' && p.track !== affinityTrackFilter) return false;
     if (!affinitySearch.trim()) return true;
     const q = affinitySearch.toLowerCase();
     return (
       p.subjectA.toLowerCase().includes(q) ||
       p.subjectB.toLowerCase().includes(q) ||
       p.grade.toLowerCase().includes(q) ||
-      p.gradeLabel.toLowerCase().includes(q)
+      p.gradeLabel.toLowerCase().includes(q) ||
+      String(p.contextBadge || '').toLowerCase().includes(q)
     );
   });
 
   const filteredTriples = intel.affinityTriples.filter((tr) => {
     if (effectiveAffinityGrade !== 'ALL' && tr.grade !== effectiveAffinityGrade) return false;
+    if (affinityTrackFilter !== 'ALL' && tr.track !== affinityTrackFilter) return false;
     if (!affinitySearch.trim()) return true;
     const q = affinitySearch.toLowerCase();
     return (
       tr.subjects.toLowerCase().includes(q) ||
       tr.grade.toLowerCase().includes(q) ||
-      tr.gradeLabel.toLowerCase().includes(q)
+      tr.gradeLabel.toLowerCase().includes(q) ||
+      String(tr.contextBadge || '').toLowerCase().includes(q)
     );
   });
 
@@ -1531,7 +1541,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
           },
           {
             id: 'affinity',
-            label: isEn ? '🔗 2. Market Basket Affinity (2-Subject Pairs)' : '🔗 2. المواد المشتركة معاً (Market Basket)',
+            label: isEn ? '🔗 2. Market Basket (2 & 3-Itemsets)' : '🔗 2. المواد المشتركة معاً (ثنائيات وثلاثيات)',
             icon: Layers
           },
           {
@@ -1726,34 +1736,148 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
       )}
 
       {/* =================================================================== */}
-      {/* TAB 2: MARKET BASKET (2-SUBJECT PAIRS TABLE DIRECTLY)               */}
+      {/* TAB 2: MARKET BASKET (2-ITEMSETS & 3-ITEMSETS, TRACK & STREAM SAFE) */}
       {/* =================================================================== */}
       {activeSubTab === 'affinity' && (
         <section
           className="p-5 md:p-6 rounded-[26px] border space-y-4"
           style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
         >
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
             <div>
               <h3 className="text-base md:text-lg font-extrabold" style={{ color: t.textPrimary }}>
-                أقوى ثنائيات المواد اللي الطلاب بيشتروها مع بعض (Market Basket)
+                {affinityViewMode === 'pairs'
+                  ? isEn
+                    ? 'Top 2-Subject Market Basket Pairs (Isolated by Grade, Track & Stream)'
+                    : 'أقوى ثنائيات المواد المشتركة معاً (Market Basket — 2-Itemsets)'
+                  : isEn
+                  ? 'Top 3-Subject Market Basket Triples (Isolated by Grade, Track & Stream)'
+                  : 'أقوى ثلاثيات المواد المشتركة معاً (Market Basket — 3-Itemsets)'}
               </h3>
               <p className="text-xs mt-0.5" style={{ color: t.textSecondary }}>
-                اختار السنة الدراسية لعرض المواد اللي بتتباع مع بعض فيها عشان تطرحهم كباكيدج ثنائية
+                {isEn
+                  ? 'Every basket is strictly isolated by Grade + Track (AR/EN) + Stream (Scientific / Literary / Baccalaureate) with exact per-itemset revenue & Lift.'
+                  : 'كل سلة مفصولة أكاديمياً حسب السنة الدراسية + المسار (عربي/لغات) + الشعبة (علمي/أدبي/بكالوريا) بدون أي خلط، مع حساب Support و Confidence و Lift على نفس المسار.'}
               </p>
             </div>
 
-            <div className="relative w-full md:w-72">
-              <Search size={15} className="absolute right-3 top-1/2 -translate-y-1/2" style={{ color: t.textMuted }} />
-              <input
-                type="text"
-                placeholder="ابحث بالمادة أو السنة..."
-                value={affinitySearch}
-                onChange={(e) => setAffinitySearch(e.target.value)}
-                className="w-full pr-9 pl-3 py-2 rounded-xl border text-xs font-bold"
-                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
-              />
+            <div className="flex flex-wrap items-center gap-2">
+              {/* 2-Itemsets vs 3-Itemsets Toggle */}
+              <div
+                className="p-1 rounded-xl border inline-flex items-center gap-1"
+                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}
+              >
+                <button
+                  type="button"
+                  onClick={() => setAffinityViewMode('pairs')}
+                  className="px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-all"
+                  style={{
+                    backgroundColor: affinityViewMode === 'pairs' ? t.accent : 'transparent',
+                    color: affinityViewMode === 'pairs' ? '#FCF9F6' : t.textSecondary
+                  }}
+                >
+                  {isEn ? `2-Itemsets (${filteredPairs.length})` : `🔗 ثنائيات (2 مواد) • ${filteredPairs.length}`}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAffinityViewMode('triples')}
+                  className="px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-all"
+                  style={{
+                    backgroundColor: affinityViewMode === 'triples' ? t.good : 'transparent',
+                    color: affinityViewMode === 'triples' ? '#FCF9F6' : t.textSecondary
+                  }}
+                >
+                  {isEn ? `3-Itemsets (${filteredTriples.length})` : `🧩 ثلاثيات (3 مواد) • ${filteredTriples.length}`}
+                </button>
+              </div>
+
+              <div className="relative w-full sm:w-64">
+                <Search
+                  size={15}
+                  className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
+                  style={{ color: t.textMuted }}
+                />
+                <input
+                  type="text"
+                  placeholder={isEn ? 'Search subject, grade, track...' : 'ابحث بالمادة أو السنة أو الشعبة...'}
+                  value={affinitySearch}
+                  onChange={(e) => setAffinitySearch(e.target.value)}
+                  className={`w-full ${isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'} py-2 rounded-xl border text-xs font-bold`}
+                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                />
+              </div>
             </div>
+          </div>
+
+          {/* Academic Data Quality Bar */}
+          {intel.basketQuality && (
+            <div
+              {...getTipProps(
+                isEn ? 'Basket Integrity & Collision Guard' : 'تنظيف السلات وفصل التعارضات الأكاديمية',
+                isEn
+                  ? 'Before mining pairs/triples, baskets with physically impossible collisions on the same phone+grade (AR+EN together, Scientific+Literary together, Bio+Math together, or shared-wallet anomalies) are quarantined from association metrics.'
+                  : 'قبل حساب الثنائيات والثلاثيات، السيستم بيفصل كل سنة دراسية لوحدها، ويستبعد السلات المتعارضة أكاديمياً على نفس الرقم (زي وجود مواد عربي + لغات معاً أو علمي + أدبي أو أحياء + رياضة في نفس السنة) عشان النسب والارتباط يطلعوا واقعيين 100%.',
+                isEn
+                  ? `AR+EN: ${intel.basketQuality.arEnConflict} • Stream conflicts: ${intel.basketQuality.streamConflict} • Shared wallets: ${intel.basketQuality.megaWalletConflict}`
+                  : `تعارض عربي/لغات: ${intel.basketQuality.arEnConflict} • تعارض شعب: ${intel.basketQuality.streamConflict} • محافظ مشتركة (+6 مواد): ${intel.basketQuality.megaWalletConflict}`
+              )}
+              className="px-3.5 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs cursor-help"
+              style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}
+            >
+              <div className="flex flex-wrap items-center gap-2 font-bold" style={{ color: t.textPrimary }}>
+                <CheckCircle2 size={15} style={{ color: t.good }} className="shrink-0" />
+                <span>
+                  {isEn
+                    ? `${intel.basketQuality.cleanBaskets.toLocaleString()} clean academic baskets analyzed`
+                    : `تم تحليل ${intel.basketQuality.cleanBaskets.toLocaleString()} سلة دراسية سليمة`}
+                </span>
+                {intel.basketQuality.quarantinedTotal > 0 && (
+                  <span
+                    className="px-2 py-0.5 rounded-lg text-[11px] font-extrabold"
+                    style={{ backgroundColor: t.amberSoft, color: t.amber }}
+                  >
+                    {isEn
+                      ? `${intel.basketQuality.quarantinedTotal} conflicting baskets excluded`
+                      : `تم استبعاد ${intel.basketQuality.quarantinedTotal} سلة متعارضة (عربي+لغات / علمي+أدبي)`}
+                  </span>
+                )}
+              </div>
+              <span className="text-[11px] font-bold" style={{ color: t.textMuted }}>
+                {isEn
+                  ? 'Support, Confidence & Lift calculated within matching Track + Stream cohort'
+                  : 'الحسابات مبنية على نفس المسار والشعبة + إيراد فعلي للمواد بدون تكرار'}
+              </span>
+            </div>
+          )}
+
+          {/* Track Filter Pills (AR / EN / Shared) */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className={`text-xs font-extrabold ${isEn ? 'mr-1' : 'ml-1'}`} style={{ color: t.textSecondary }}>
+              🧭 {isEn ? 'Track:' : 'المسار:'}
+            </span>
+            {[
+              { id: 'ALL', label: isEn ? 'All Tracks' : 'كل المسارات' },
+              { id: 'AR', label: isEn ? 'Arabic (AR)' : 'عربي (AR)' },
+              { id: 'EN', label: isEn ? 'Languages (EN)' : 'لغات (EN)' },
+              { id: 'Shared', label: isEn ? 'Shared (AR/EN)' : 'مشترك (AR/EN)' }
+            ].map((trOpt) => {
+              const activeTr = affinityTrackFilter === trOpt.id;
+              return (
+                <button
+                  key={trOpt.id}
+                  type="button"
+                  onClick={() => setAffinityTrackFilter(trOpt.id)}
+                  className="px-3 py-1 rounded-xl text-xs font-extrabold border cursor-pointer transition-all"
+                  style={{
+                    backgroundColor: activeTr ? t.teal : t.inputBg,
+                    color: activeTr ? '#FCF9F6' : t.textSecondary,
+                    borderColor: activeTr ? t.teal : t.cardBorder
+                  }}
+                >
+                  {trOpt.label}
+                </button>
+              );
+            })}
           </div>
 
           {/* Grade Filter Pills */}
@@ -1770,7 +1894,9 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
                 borderColor: effectiveAffinityGrade === 'ALL' ? t.accent : t.cardBorder
               }}
             >
-              كل السنين ({(intel.allSingleStudentCount || 0).toLocaleString()} طالب فردي)
+              {isEn
+                ? `All Grades (${(intel.allSingleStudentCount || 0).toLocaleString()} single-subj baskets)`
+                : `كل السنين (${(intel.allSingleStudentCount || 0).toLocaleString()} سلة فردية)`}
             </button>
             {Object.keys(GRADE_META).map((gKey) => {
               const gSingleCount = intel.gradeSingleStudentCounts?.[gKey] || 0;
@@ -1789,89 +1915,289 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
                     borderColor: isActive ? t.accent : t.cardBorder
                   }}
                 >
-                  {GRADE_META[gKey].label} ({gSingleCount.toLocaleString()})
+                  {isEn ? gKey : GRADE_META[gKey].label} ({gSingleCount.toLocaleString()})
                 </button>
               );
             })}
           </div>
 
-          <div className="overflow-x-auto max-h-[540px] rounded-2xl border" style={{ borderColor: t.cardBorder }}>
-            <table className="w-full text-right border-collapse">
-              <thead
-                className="text-xs font-extrabold sticky top-0 z-10"
-                style={{ backgroundColor: t.tableHeaderBg, color: t.tableHeaderText }}
-              >
-                <tr>
-                  <th className="py-3.5 px-4">#</th>
-                  <th className="py-3.5 px-4">
-                    {renderThWithTip('السنة الدراسية', 'السنة الدراسية للثنائية', 'السنة الدراسية التي اشترك فيها الطلاب في هاتين المادتين معاً.')}
-                  </th>
-                  <th className="py-3.5 px-4">
-                    {renderThWithTip('المادتين معاً', 'ثنائية المواد (Pair)', 'المادتين الفرديتين اللتين اشتراهما نفس الطالب معاً (سواء في نفس اليوم أو خلال الفترة).')}
-                  </th>
-                  <th className="py-3.5 px-4">
-                    {renderThWithTip(
-                      'عدد الطلاب المشتركين فيهما',
-                      'عدد الطلاب المشتركين في المادتين معاً',
-                      'عدد الطلاب الفريدين الذين جمعوا بين المادة الأولى والمادة الثانية في سلة مشترياتهم.',
-                      'كل طالب يُحسب مرة واحدة فقط برقم تليفونه'
-                    )}
-                  </th>
-                  <th className="py-3.5 px-4">
-                    {renderThWithTip(
-                      'نسبتهم من طلاب السنة',
-                      'نسبة الثنائية من طلاب المواد الفردية بالسنة (Support %)',
-                      'نسبة الطلاب الذين اشتروا هاتين المادتين معاً من إجمالي طلاب المواد الفردية في نفس السنة.',
-                      '(طلاب المادتين معاً ÷ طلاب المواد الفردية في السنة) × 100'
-                    )}
-                  </th>
-                  <th className="py-3.5 px-4">
-                    {renderThWithTip(
-                      'احتمال شراء التانية مع الأولى',
-                      'معامل الارتباط والـ Cross-Sell (Confidence %)',
-                      'لو طالب اشترى المادة الأولى، كام في المية احتمال إنه يشتري المادة التانية معاها؟ ده أهم رقم للسيلز عشان يعرض المادة التانية فوراً.',
-                      '(طلاب المادتين معاً ÷ إجمالي طلاب المادة الأولى) × 100'
-                    )}
-                  </th>
-                  <th className="py-3.5 px-4">
-                    {renderThWithTip('إجمالي إيرادهم', 'إيراد المادتين من هؤلاء الطلاب', 'مجموع ما دفعه هؤلاء الطلاب المشتركون في المادتين معاً.')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="text-xs md:text-sm">
-                {filteredPairs.map((p, idx) => (
-                  <tr
-                    key={idx}
-                    className="border-b"
-                    style={{
-                      backgroundColor: idx % 2 === 1 ? t.altRowBg : t.cardBg,
-                      borderColor: t.cardBorder,
-                      color: t.textSecondary
-                    }}
-                  >
-                    <td className="py-3 px-4 font-bold" style={{ color: t.accent }}>{idx + 1}</td>
-                    <td className="py-3 px-4 font-extrabold" style={{ color: t.textPrimary }}>{p.gradeLabel}</td>
-                    <td className="py-3 px-4 font-extrabold" style={{ color: t.textPrimary }}>
-                      {p.subjectA} + {p.subjectB}
-                    </td>
-                    <td className="py-3 px-4">
-                      <span className="px-2.5 py-1 rounded-lg text-xs font-extrabold" style={{ backgroundColor: t.goodSoft, color: t.good }}>
-                        {p.coStudents} طالب
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 font-extrabold" style={{ color: t.accent }}>
-                      {p.supportPct}% من طلاب {p.grade}
-                    </td>
-                    <td className="py-3 px-4 font-bold" style={{ color: t.amber }}>
-                      {p.statementAtoB}
-                    </td>
-                    <td className="py-3 px-4 font-extrabold" style={{ color: t.good }}>
-                      {fmtInt(p.combinedRevenue)} ج
-                    </td>
+          {/* Table: 2-Itemsets OR 3-Itemsets */}
+          <div className="overflow-x-auto max-h-[560px] rounded-2xl border" style={{ borderColor: t.cardBorder }}>
+            {affinityViewMode === 'pairs' ? (
+              <table className={`w-full ${isEn ? 'text-left' : 'text-right'} border-collapse`}>
+                <thead
+                  className="text-xs font-extrabold sticky top-0 z-10"
+                  style={{ backgroundColor: t.tableHeaderBg, color: t.tableHeaderText }}
+                >
+                  <tr>
+                    <th className="py-3.5 px-3">#</th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Grade' : 'السنة الدراسية',
+                        'السنة الدراسية للثنائية',
+                        'السنة الدراسية التي اشترك فيها الطلاب في هاتين المادتين معاً (كل سنة مفصولة تماماً).'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Track / Stream' : 'المسار والشعبة',
+                        'المسار الدراسي والشعبة الأكاديمية',
+                        'يوضح هل الثنائية تبع مسار عربي (AR) أو لغات (EN) أو مواد مشتركة، والشعبة في الثانوي (علمي / أدبي / بكالوريا).'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? '2-Subject Pair' : 'المادتين معاً',
+                        'ثنائية المواد (2-Itemset)',
+                        'المادتان اللتان اشترك فيهما نفس الطالب داخل نفس السنة والمسار والشعبة.'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Students' : 'عدد الطلاب',
+                        'عدد الطلاب المشتركين في المادتين معاً',
+                        'عدد السلات السليمة التي جمعت بين المادتين معاً داخل نفس السنة والمسار.',
+                        'كل طالب يُحسب مرة واحدة فقط في سنته'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Support %' : 'Support %',
+                        'نسبة الانتشار داخل نفس المسار والشعبة (Support %)',
+                        'نسبة الطلاب المشتركين في المادتين معاً من إجمالي طلاب نفس المسار والشعبة فقط (وليس كل طلاب السنة).',
+                        '(طلاب المادتين معاً ÷ إجمالي طلاب نفس المسار والشعبة) × 100'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Strongest Cross-Sell Rule (Confidence)' : 'أقوى قاعدة ارتباط (Confidence %)',
+                        'أقوى اتجاه للبيع الإضافي (Confidence %)',
+                        'يعرض الاتجاه الأقوى بين المادتين: لو الطالب اشترى المادة الأولى، ما نسبة احتمالية إضافته للمادة التانية؟',
+                        'Max(P(B|A), P(A|B)) داخل نفس المسار والشعبة'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        'Lift',
+                        'قوة الارتباط الحقيقي (Lift)',
+                        'يقيس هل المادتين مرتبطتين فعلاً ببعض ولا مجرد مصادفة شائعة: أكبر من 1x يعني ارتباط إيجابي قوي، وأكبر من 1.5x ممتاز كباكيدج.',
+                        'Confidence(A→B) ÷ P(B) داخل نفس المسار والشعبة'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Pair Revenue' : 'إيراد المادتين',
+                        'إيراد المادتين الفعلي (بدون تكرار)',
+                        'مجموع المبالغ المدفوعة في هاتين المادتين تحديداً من هؤلاء الطلاب (بدون إضافة إيراد مواد أخرى).'
+                      )}
+                    </th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
+                </thead>
+                <tbody className="text-xs md:text-sm">
+                  {filteredPairs.map((p, idx) => (
+                    <tr
+                      key={`${p.grade}-${p.track}-${p.stream}-${p.subjectA}-${p.subjectB}-${idx}`}
+                      className="border-b"
+                      style={{
+                        backgroundColor: idx % 2 === 1 ? t.altRowBg : t.cardBg,
+                        borderColor: t.cardBorder,
+                        color: t.textSecondary
+                      }}
+                    >
+                      <td className="py-3 px-3 font-bold" style={{ color: t.accent }}>{idx + 1}</td>
+                      <td className="py-3 px-3 font-extrabold whitespace-nowrap" style={{ color: t.textPrimary }}>
+                        {isEn ? p.grade : p.gradeLabel}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className="px-2 py-0.5 rounded-lg text-[11px] font-extrabold"
+                          style={{
+                            backgroundColor: p.track === 'EN' ? t.tealSoft : p.track === 'AR' ? t.accentSoft : t.inputBg,
+                            color: p.track === 'EN' ? t.teal : p.track === 'AR' ? t.accent : t.textSecondary
+                          }}
+                        >
+                          {p.contextBadge || p.trackLabel}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-extrabold" style={{ color: t.textPrimary }}>
+                        {p.subjectA} + {p.subjectB}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="px-2.5 py-1 rounded-lg text-xs font-extrabold" style={{ backgroundColor: t.goodSoft, color: t.good }}>
+                          {p.coStudents.toLocaleString()} {isEn ? 'stu' : 'طالب'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-extrabold whitespace-nowrap" style={{ color: t.accent }}>
+                        {p.supportPct}%
+                        <span className="block text-[10px] font-semibold" style={{ color: t.textMuted }}>
+                          {isEn ? `of ${(p.cohortStudents || p.gradeSingleStudents).toLocaleString()}` : `من ${(p.cohortStudents || p.gradeSingleStudents).toLocaleString()}`}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-bold" style={{ color: t.amber }}>
+                        {p.headlineStatement}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className="px-2 py-0.5 rounded-lg text-xs font-extrabold"
+                          style={{
+                            backgroundColor: p.lift >= 1.2 ? t.goodSoft : t.inputBg,
+                            color: p.lift >= 1.2 ? t.good : t.textSecondary
+                          }}
+                        >
+                          {p.lift}x
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-extrabold whitespace-nowrap" style={{ color: t.good }}>
+                        {fmtInt(p.combinedRevenue)} {cur}
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredPairs.length === 0 && (
+                    <tr>
+                      <td colSpan={9} className="py-8 text-center text-xs font-bold" style={{ color: t.textMuted }}>
+                        {isEn ? 'No matching 2-subject pairs in this filter.' : 'لا توجد ثنائيات مطابقة في هذا الفلتر.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            ) : (
+              <table className={`w-full ${isEn ? 'text-left' : 'text-right'} border-collapse`}>
+                <thead
+                  className="text-xs font-extrabold sticky top-0 z-10"
+                  style={{ backgroundColor: t.tableHeaderBg, color: t.tableHeaderText }}
+                >
+                  <tr>
+                    <th className="py-3.5 px-3">#</th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Grade' : 'السنة الدراسية',
+                        'السنة الدراسية للثلاثية',
+                        'السنة الدراسية التي اشترك فيها الطلاب في هذه الثلاث مواد معاً.'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Track / Stream' : 'المسار والشعبة',
+                        'المسار الدراسي والشعبة الأكاديمية',
+                        'يضمن عدم خلط مواد عربي مع لغات أو علمي مع أدبي أو بكالوريا مع ثانوية عامة.'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? '3-Subject Bundle (3-Itemset)' : 'الـ 3 مواد معاً',
+                        'مجموعة الثلاث مواد المتوافقة أكاديمياً (3-Itemset)',
+                        'الثلاث مواد التي اشترك فيها نفس الطالب داخل نفس السنة والمسار والشعبة.'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Students' : 'عدد الطلاب',
+                        'عدد الطلاب المشتركين في الـ 3 مواد معاً',
+                        'عدد السلات السليمة التي تضم الثلاث مواد معاً (بحد أدنى 5 طلاب لاستبعاد الصدف).'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Support %' : 'Support %',
+                        'نسبة الانتشار داخل نفس المسار والشعبة (Support %)',
+                        '(عدد طلاب الثلاثية ÷ إجمالي طلاب نفس المسار والشعبة) × 100'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? 'Best 2→3 Rule (Confidence)' : 'أقوى قاعدة إكمال التالتة (Confidence %)',
+                        'أقوى قاعدة إكمال للمادة الثالثة (Best A+B → C)',
+                        'السيستم بيختبر كل الترتيبات الثلاثة (أ+ب←ج، أ+ج←ب، ب+ج←أ) ويعرض أقوى قاعدة فعلية للسيلز بدل الترتيب الأبجدي.',
+                        'Max Confidence(2 مواد → المادة التالتة)'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        'Lift',
+                        'قوة ارتباط المادة الثالثة (Lift)',
+                        'كل ما يكون أكبر من 1x معناه إن وجود المادتين معاً بيرفع احتمالية شراء المادة التالتة فوق المعدل الطبيعي.',
+                        'Confidence(A+B → C) ÷ P(C) داخل نفس المسار والشعبة'
+                      )}
+                    </th>
+                    <th className="py-3.5 px-3">
+                      {renderThWithTip(
+                        isEn ? '3-Subj Revenue' : 'إيراد الـ 3 مواد',
+                        'إيراد الثلاث مواد الفعلي (بدون تكرار)',
+                        'مجموع المبالغ المدفوعة في هذه الثلاث مواد تحديداً من هؤلاء الطلاب.'
+                      )}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="text-xs md:text-sm">
+                  {filteredTriples.map((tr, idx) => (
+                    <tr
+                      key={`${tr.grade}-${tr.track}-${tr.stream}-${tr.subjects}-${idx}`}
+                      className="border-b"
+                      style={{
+                        backgroundColor: idx % 2 === 1 ? t.altRowBg : t.cardBg,
+                        borderColor: t.cardBorder,
+                        color: t.textSecondary
+                      }}
+                    >
+                      <td className="py-3 px-3 font-bold" style={{ color: t.accent }}>{idx + 1}</td>
+                      <td className="py-3 px-3 font-extrabold whitespace-nowrap" style={{ color: t.textPrimary }}>
+                        {isEn ? tr.grade : tr.gradeLabel}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className="px-2 py-0.5 rounded-lg text-[11px] font-extrabold"
+                          style={{
+                            backgroundColor: tr.track === 'EN' ? t.tealSoft : tr.track === 'AR' ? t.accentSoft : t.inputBg,
+                            color: tr.track === 'EN' ? t.teal : tr.track === 'AR' ? t.accent : t.textSecondary
+                          }}
+                        >
+                          {tr.contextBadge || tr.trackLabel}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-extrabold" style={{ color: t.textPrimary }}>
+                        {tr.subjects}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span className="px-2.5 py-1 rounded-lg text-xs font-extrabold" style={{ backgroundColor: t.goodSoft, color: t.good }}>
+                          {tr.coStudents.toLocaleString()} {isEn ? 'stu' : 'طالب'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-extrabold whitespace-nowrap" style={{ color: t.accent }}>
+                        {tr.supportPct}%
+                        <span className="block text-[10px] font-semibold" style={{ color: t.textMuted }}>
+                          {isEn ? `of ${(tr.cohortStudents || tr.gradeSingleStudents).toLocaleString()}` : `من ${(tr.cohortStudents || tr.gradeSingleStudents).toLocaleString()}`}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-bold" style={{ color: t.amber }}>
+                        {tr.statement}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <span
+                          className="px-2 py-0.5 rounded-lg text-xs font-extrabold"
+                          style={{
+                            backgroundColor: (tr.lift || 0) >= 1.2 ? t.goodSoft : t.inputBg,
+                            color: (tr.lift || 0) >= 1.2 ? t.good : t.textSecondary
+                          }}
+                        >
+                          {tr.lift ?? '-'}x
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 font-extrabold whitespace-nowrap" style={{ color: t.good }}>
+                        {fmtInt(tr.combinedRevenue)} {cur}
+                      </td>
+                    </tr>
+                  ))}
+                  {filteredTriples.length === 0 && (
+                    <tr>
+                      <td colSpan={9} className="py-8 text-center text-xs font-bold" style={{ color: t.textMuted }}>
+                        {isEn ? 'No matching 3-subject bundles in this filter.' : 'لا توجد ثلاثيات مطابقة في هذا الفلتر.'}
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            )}
           </div>
         </section>
       )}
