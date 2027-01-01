@@ -498,6 +498,14 @@ export async function loadCloudDb(forceRefresh = false) {
     }
   }
 
+  if (mainDb.target_config && typeof mainDb.target_config === 'object') {
+    try {
+      localStorage.setItem('elkheta_target_config', JSON.stringify(mainDb.target_config));
+    } catch (_) {
+      // ignore storage errors
+    }
+  }
+
   cachedCloudDb = mainDb;
   return cachedCloudDb;
 }
@@ -790,7 +798,14 @@ function classifyStudentPaymentType(studentKey, dt, startDate, firstMap) {
   };
 }
 
-export function computePerformanceFromCloudDb(db, startDate = '', endDate = '', studentTypeFilter = 'all') {
+export function computePerformanceFromCloudDb(
+  db,
+  startDate = '',
+  endDate = '',
+  studentTypeFilter = 'all',
+  egpPerPointInput = 250
+) {
+  const egpPerPoint = Number(egpPerPointInput) > 0 ? Number(egpPerPointInput) : 250;
   const normalizedStudentFilter =
     studentTypeFilter === 'new' || studentTypeFilter === 'renewal' ? studentTypeFilter : 'all';
   const intelPayments = Array.isArray(db?.intel_payments) ? db.intel_payments : [];
@@ -962,7 +977,7 @@ export function computePerformanceFromCloudDb(db, startDate = '', endDate = '', 
   const vodaParentOrdersByEmp = {};
   const vodaParentRevByEmp = {};
 
-  // Per-agent New vs Renewal breakdown (always computed for the full period so reps can always be compared)
+  // Per-agent New vs Renewal & Package Mix breakdown (for Target Pacing root-cause diagnostics)
   const newStudentsByEmp = {};
   const renewalStudentsByEmp = {};
   const totalStudentsByEmp = {};
@@ -970,6 +985,11 @@ export function computePerformanceFromCloudDb(db, startDate = '', endDate = '', 
   const newRevByEmp = {};
   const renewalOrdersByEmp = {};
   const renewalRevByEmp = {};
+  const bundleOrdersByEmp = {};
+  const singleOrdersByEmp = {};
+  const activeDatesByEmp = {};
+  let periodMinDate = null;
+  let periodMaxDate = null;
 
   // Period-wide matched New vs Renewal totals (unfiltered by studentTypeFilter so filter pills stay live)
   const allMatchedNewStudentsSet = new Set();
@@ -1005,13 +1025,21 @@ export function computePerformanceFromCloudDb(db, startDate = '', endDate = '', 
   let parentVodaOrd = 0;
 
   for (let i = 0; i < intelPayments.length; i++) {
-    const [stPh, parPh, , pkg, , amt, dt, meth, reqT] = intelPayments[i];
+    const [stPh, parPh, , pkg, sbj, amt, dt, meth, reqT] = intelPayments[i];
     if (reqT === 'REFUNDED' || String(pkg || '').toUpperCase().includes('REFUND')) continue;
     if (startDate && (!dt || dt < startDate)) continue;
     if (endDate && (!dt || dt > endDate)) continue;
+    if (dt) {
+      if (!periodMinDate || dt < periodMinDate) periodMinDate = dt;
+      if (!periodMaxDate || dt > periodMaxDate) periodMaxDate = dt;
+    }
 
     const val = Number(amt) || 0;
     const isFawry = meth === 'Fawry';
+    const pkgL = String(pkg || '').toLowerCase();
+    const sbjU = String(sbj || '').trim().toUpperCase();
+    const isSingleRow = pkgL.includes('subject') || (Boolean(sbjU) && sbjU !== 'ALL SUBJECTS');
+    const isBundleRow = !isSingleRow;
     const studentKey = stPh || parPh || `row_${i}`;
     const { studentType } = classifyStudentPaymentType(studentKey, dt, startDate, studentFirstMap);
     const passesStudentFilter =
@@ -1063,6 +1091,16 @@ export function computePerformanceFromCloudDb(db, startDate = '', endDate = '', 
     }
 
     if (!passesStudentFilter) continue;
+
+    if (isBundleRow) {
+      bundleOrdersByEmp[empId] = (bundleOrdersByEmp[empId] || 0) + 1;
+    } else {
+      singleOrdersByEmp[empId] = (singleOrdersByEmp[empId] || 0) + 1;
+    }
+    if (dt) {
+      if (!activeDatesByEmp[empId]) activeDatesByEmp[empId] = new Set();
+      activeDatesByEmp[empId].add(dt);
+    }
 
     if (isFawry) {
       fawryOrdersByEmp[empId] = (fawryOrdersByEmp[empId] || 0) + 1;
@@ -1126,8 +1164,13 @@ export function computePerformanceFromCloudDb(db, startDate = '', endDate = '', 
 
     const totOrd = fOrd + vOrd;
     const totRev = Math.round((fRev + vRev) * 100) / 100;
-    const points = Math.round((totRev / 250.0) * 100) / 100;
+    const points = Math.round((totRev / egpPerPoint) * 100) / 100;
     const convRate = totalLeads > 0 ? Math.round((totOrd / totalLeads) * 10000) / 100 : 0;
+    const aov = totOrd > 0 ? Math.round((totRev / totOrd) * 100) / 100 : 0;
+    const bundleOrd = bundleOrdersByEmp[empId] || 0;
+    const singleOrd = singleOrdersByEmp[empId] || 0;
+    const bundlePct = totOrd > 0 ? Math.round((bundleOrd / totOrd) * 1000) / 10 : 0;
+    const activeDays = activeDatesByEmp[empId] ? activeDatesByEmp[empId].size : 0;
 
     const newStu = newStudentsByEmp[empId] ? newStudentsByEmp[empId].size : 0;
     const renStu = renewalStudentsByEmp[empId] ? renewalStudentsByEmp[empId].size : 0;
@@ -1168,15 +1211,20 @@ export function computePerformanceFromCloudDb(db, startDate = '', endDate = '', 
       Total_Revenue: totRev,
       Points: points,
       Conversion_Rate: convRate,
+      AOV: aov,
+      Bundle_Orders: bundleOrd,
+      Single_Orders: singleOrd,
+      Bundle_Pct: bundlePct,
+      Active_Days: activeDays,
       New_Students: newStu,
       Renewal_Students: renStu,
       Total_Students: totStu,
       New_Orders: newOrd,
       New_Revenue: newRev,
-      New_Points: Math.round((newRev / 250.0) * 100) / 100,
+      New_Points: Math.round((newRev / egpPerPoint) * 100) / 100,
       Renewal_Orders: renOrd,
       Renewal_Revenue: renRev,
-      Renewal_Points: Math.round((renRev / 250.0) * 100) / 100,
+      Renewal_Points: Math.round((renRev / egpPerPoint) * 100) / 100,
       New_Pct: newPct,
       Renewal_Pct: renPct,
       Dominant_Type: dominantType
@@ -1210,6 +1258,9 @@ export function computePerformanceFromCloudDb(db, startDate = '', endDate = '', 
     db_summary,
     period_summary: {
       student_type_filter: normalizedStudentFilter,
+      egp_per_point: egpPerPoint,
+      period_min_date: periodMinDate,
+      period_max_date: periodMaxDate,
       fawry_raw_revenue: Math.round(periodFawryRaw * 100) / 100,
       voda_raw_revenue: Math.round(periodVodaRaw * 100) / 100,
       total_raw_revenue: Math.round((periodFawryRaw + periodVodaRaw) * 100) / 100,
@@ -1896,6 +1947,498 @@ export async function saveCustomAgentNameToCloud(empIdInput, displayNameInput) {
     skipIntelAndSources: true
   });
   return { db: nextDb, empId: canonicalId, displayName: trimmedName, saveResult };
+}
+
+// ============================================================================
+// TARGET PACING, DYNAMIC EGP/POINT, TIERS (A / B / C) & DIAGNOSTICS ENGINE
+// ============================================================================
+
+export const DEFAULT_TARGET_CONFIG = {
+  egpPerPoint: 250,
+  mode: 'points', // 'points' | 'egp'
+  activeTier: 'A', // 'A' | 'B' | 'C'
+  tiers: {
+    A: 390, // Auto-updated to highest monthly average when useAutoPeakDefault is true
+    B: 295,
+    C: 195
+  },
+  useAutoPeakDefault: true,
+  workingDaysPerCycle: 22, // ~5 working days/week (2 days off/week) across 30-day cycle
+  elapsedWorkingDays: null, // null = auto from period dates; number = manual pacing day override
+  onTrackThreshold: 90,
+  followUpThreshold: 75,
+  perAgentTargets: {}, // { [empId]: { value: number, tier?: 'A'|'B'|'C'|'CUSTOM', workingDays?: number } }
+  updatedAt: ''
+};
+
+export function normalizeTargetConfig(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const egpPerPoint = Math.max(1, Number(src.egpPerPoint) || DEFAULT_TARGET_CONFIG.egpPerPoint);
+  const mode = src.mode === 'egp' ? 'egp' : 'points';
+  const activeTier = ['A', 'B', 'C'].includes(src.activeTier) ? src.activeTier : 'A';
+  const rawTiers = src.tiers && typeof src.tiers === 'object' ? src.tiers : {};
+  const tierA = Math.max(1, Number(rawTiers.A) || DEFAULT_TARGET_CONFIG.tiers.A);
+  const tierB = Math.max(1, Number(rawTiers.B) || Math.round(tierA * 0.75));
+  const tierC = Math.max(1, Number(rawTiers.C) || Math.round(tierA * 0.5));
+  const workingDaysPerCycle = Math.min(31, Math.max(1, Math.round(Number(src.workingDaysPerCycle) || 22)));
+  const elapsedRaw = src.elapsedWorkingDays;
+  const elapsedWorkingDays =
+    elapsedRaw === null || elapsedRaw === undefined || elapsedRaw === ''
+      ? null
+      : Math.min(workingDaysPerCycle, Math.max(0.5, Number(elapsedRaw) || 1));
+  const onTrackThreshold = Math.min(150, Math.max(50, Number(src.onTrackThreshold) || 90));
+  const followUpThreshold = Math.min(onTrackThreshold - 1, Math.max(20, Number(src.followUpThreshold) || 75));
+  const perAgentTargets =
+    src.perAgentTargets && typeof src.perAgentTargets === 'object' && !Array.isArray(src.perAgentTargets)
+      ? src.perAgentTargets
+      : {};
+
+  return {
+    egpPerPoint,
+    mode,
+    activeTier,
+    tiers: { A: tierA, B: tierB, C: tierC },
+    useAutoPeakDefault: src.useAutoPeakDefault !== false,
+    workingDaysPerCycle,
+    elapsedWorkingDays,
+    onTrackThreshold,
+    followUpThreshold,
+    perAgentTargets,
+    updatedAt: String(src.updatedAt || '')
+  };
+}
+
+export function getStoredTargetConfig(db) {
+  if (db && db.target_config && typeof db.target_config === 'object') {
+    const clean = normalizeTargetConfig(db.target_config);
+    try {
+      localStorage.setItem('elkheta_target_config', JSON.stringify(clean));
+    } catch (_) {
+      // ignore storage errors
+    }
+    return clean;
+  }
+  try {
+    const raw = localStorage.getItem('elkheta_target_config');
+    if (raw) {
+      return normalizeTargetConfig(JSON.parse(raw));
+    }
+  } catch (_) {
+    // ignore parse errors
+  }
+  return normalizeTargetConfig(DEFAULT_TARGET_CONFIG);
+}
+
+export async function saveTargetConfigToCloud(nextConfigInput) {
+  const db = await loadCloudDb(false);
+  const normalized = normalizeTargetConfig({
+    ...nextConfigInput,
+    updatedAt: nowFormatted()
+  });
+  try {
+    localStorage.setItem('elkheta_target_config', JSON.stringify(normalized));
+  } catch (_) {
+    // ignore storage errors
+  }
+  const nextDb = {
+    ...db,
+    target_config: normalized
+  };
+  const saveResult = await saveCloudDb(nextDb, 'Update Target Pacing & Points Configuration', {
+    skipIntelAndSources: true
+  });
+  return { db: nextDb, targetConfig: normalized, saveResult };
+}
+
+/**
+ * Compute active sales reps' average Points & Revenue per business cycle (21 -> 20)
+ * and identify the peak monthly average to serve as the smart default target.
+ */
+export function computeMonthlyPointsBenchmarks(db, egpPerPointInput = 250) {
+  const egpPerPoint = Number(egpPerPointInput) > 0 ? Number(egpPerPointInput) : 250;
+  const intelPayments = Array.isArray(db?.intel_payments) ? db.intel_payments : [];
+  const empList = db?.emp_list || [];
+  const phoneToIdx = db?.phone_to_idx || {};
+  const parentMap = db?.parent_map || {};
+
+  if (!intelPayments.length || !empList.length) {
+    return { months: [], peakMonth: null };
+  }
+
+  // Group matched revenue per (business cycle ym -> empId -> revenue)
+  const cycMap = {};
+  const subscribedAll = buildSubscribedStudentPhonesSet(intelPayments, '', '');
+  const resolveParent = createUniqueParentResolver(parentMap, empList, subscribedAll);
+
+  for (let i = 0; i < intelPayments.length; i++) {
+    const [stPh, parPh, , pkg, , amt, dt, meth, reqT] = intelPayments[i];
+    if (reqT === 'REFUNDED' || String(pkg || '').toUpperCase().includes('REFUND')) continue;
+    if (!dt || dt.length < 10) continue;
+    const val = Number(amt) || 0;
+    if (val <= 0) continue;
+
+    const { empId } = resolveIntelRowAgent(
+      stPh,
+      parPh,
+      meth,
+      phoneToIdx,
+      empList,
+      subscribedAll,
+      resolveParent
+    );
+    if (!empId) continue;
+
+    const yNum = parseInt(dt.slice(0, 4), 10);
+    const mNum = parseInt(dt.slice(5, 7), 10);
+    const dNum = parseInt(dt.slice(8, 10), 10);
+    if (isNaN(yNum) || isNaN(mNum) || isNaN(dNum)) continue;
+
+    const startY = dNum >= 21 ? yNum : mNum === 1 ? yNum - 1 : yNum;
+    const startM = dNum >= 21 ? mNum : mNum === 1 ? 12 : mNum - 1;
+    const endY = dNum >= 21 ? (mNum === 12 ? yNum + 1 : yNum) : yNum;
+    const endM = dNum >= 21 ? (mNum === 12 ? 1 : mNum + 1) : mNum;
+    const ym = `${endY}-${String(endM).padStart(2, '0')}`;
+
+    if (!cycMap[ym]) {
+      const sMS = String(startM).padStart(2, '0');
+      const eMS = String(endM).padStart(2, '0');
+      cycMap[ym] = {
+        ym,
+        endM,
+        startDate: `${startY}-${sMS}-21`,
+        endDate: `${endY}-${eMS}-20`,
+        shortLabel: `M${endM} (${sMS}/21→${eMS}/20)`,
+        shortLabelAr: `شهر ${endM}`,
+        revByEmp: {},
+        totalRev: 0
+      };
+    }
+    cycMap[ym].revByEmp[empId] = (cycMap[ym].revByEmp[empId] || 0) + val;
+    cycMap[ym].totalRev += val;
+  }
+
+  const months = Object.values(cycMap)
+    .map((c) => {
+      const revs = Object.values(c.revByEmp).filter((v) => v > 0);
+      const activeReps = revs.length;
+      const ptsList = revs.map((v) => v / egpPerPoint).sort((a, b) => a - b);
+      const avgRev = activeReps > 0 ? c.totalRev / activeReps : 0;
+      const avgPoints = Math.round((avgRev / egpPerPoint) * 10) / 10;
+      const medianPoints =
+        ptsList.length > 0 ? Math.round(ptsList[Math.floor(ptsList.length / 2)] * 10) / 10 : 0;
+      return {
+        ym: c.ym,
+        endM: c.endM,
+        startDate: c.startDate,
+        endDate: c.endDate,
+        shortLabel: c.shortLabel,
+        shortLabelAr: c.shortLabelAr,
+        activeReps,
+        totalRev: Math.round(c.totalRev),
+        avgRev: Math.round(avgRev),
+        avgPoints,
+        medianPoints
+      };
+    })
+    .filter((m) => m.activeReps >= 10)
+    .sort((a, b) => b.ym.localeCompare(a.ym));
+
+  const peakMonth = months.reduce(
+    (best, m) => (!best || m.avgPoints > best.avgPoints ? m : best),
+    null
+  );
+
+  return { months, peakMonth };
+}
+
+function diffDaysInclusive(startYmd, endYmd) {
+  if (!startYmd || !endYmd) return 30;
+  const a = new Date(`${startYmd}T00:00:00Z`).getTime();
+  const b = new Date(`${endYmd}T00:00:00Z`).getTime();
+  if (isNaN(a) || isNaN(b) || b < a) return 1;
+  return Math.max(1, Math.round((b - a) / 86400000) + 1);
+}
+
+/**
+ * Compute full Target Pacing, Expected To-Date (5 working days/week), vs Team Average,
+ * 3-Stage Milestone Progress (A/B/C), and multi-factor Root-Cause Diagnostics per rep.
+ */
+export function computeTargetPacingAnalytics(
+  rows,
+  dbSummary,
+  periodSummary,
+  targetConfigInput,
+  { startDate = '', endDate = '', benchmarks = null } = {}
+) {
+  const cfg = normalizeTargetConfig(targetConfigInput);
+  const egpPerPoint = cfg.egpPerPoint;
+  const isPointsMode = cfg.mode === 'points';
+
+  // Resolve effective tiers (auto-default to Peak Monthly Average when useAutoPeakDefault is true)
+  let tierA = cfg.tiers.A;
+  let tierB = cfg.tiers.B;
+  let tierC = cfg.tiers.C;
+  const peakMonth = benchmarks?.peakMonth || null;
+  if (cfg.useAutoPeakDefault && peakMonth && peakMonth.avgPoints > 0) {
+    const peakBase = isPointsMode ? Math.round(peakMonth.avgPoints) : Math.round(peakMonth.avgRev);
+    tierA = peakBase;
+    tierB = Math.round(peakBase * 0.75);
+    tierC = Math.round(peakBase * 0.5);
+  }
+  const effectiveTiers = { A: tierA, B: tierB, C: tierC };
+
+  // Determine Period Scope & Working Days Elapsed (5 working days / week = 2 days off / week)
+  const isAllTime = !startDate && !endDate;
+  const monthsCountInPeriod = isAllTime
+    ? Math.max(1, (dbSummary?.available_months || []).length || 1)
+    : 1;
+  const totalWorkingDays = cfg.workingDaysPerCycle;
+
+  let autoElapsedWorkingDays = totalWorkingDays;
+  let cycleCalendarDays = 30;
+  let elapsedCalendarDays = 30;
+  let referenceDate = periodSummary?.period_max_date || dbSummary?.max_date || '';
+
+  if (startDate && endDate) {
+    cycleCalendarDays = diffDaysInclusive(startDate, endDate);
+    const cappedRef =
+      referenceDate && referenceDate >= startDate && referenceDate < endDate ? referenceDate : endDate;
+    elapsedCalendarDays = Math.min(cycleCalendarDays, diffDaysInclusive(startDate, cappedRef));
+    autoElapsedWorkingDays = Math.min(
+      totalWorkingDays,
+      Math.max(1, Math.round((elapsedCalendarDays / cycleCalendarDays) * totalWorkingDays * 10) / 10)
+    );
+  } else if (startDate && !endDate) {
+    const refEnd = referenceDate || startDate;
+    elapsedCalendarDays = diffDaysInclusive(startDate, refEnd);
+    cycleCalendarDays = Math.max(30, elapsedCalendarDays);
+    autoElapsedWorkingDays = Math.min(
+      totalWorkingDays,
+      Math.max(1, Math.round((elapsedCalendarDays / 30) * totalWorkingDays * 10) / 10)
+    );
+  }
+
+  const elapsedWorkingDays =
+    cfg.elapsedWorkingDays !== null ? Math.min(totalWorkingDays, cfg.elapsedWorkingDays) : autoElapsedWorkingDays;
+  const paceRatio = totalWorkingDays > 0 ? Math.min(1, elapsedWorkingDays / totalWorkingDays) : 1;
+
+  // Active cohort benchmarks for Root-Cause Diagnostics (only reps with Leads or Orders)
+  const safeRows = Array.isArray(rows) ? rows : [];
+  const activePool = safeRows.filter((r) => (Number(r.Total_Revenue) || 0) > 0 || (Number(r.Total_Leads) || 0) > 0);
+  const sellingPool = safeRows.filter((r) => (Number(r.Total_Revenue) || 0) > 0);
+  const avgPool = sellingPool.length > 0 ? sellingPool : activePool;
+  const nAvg = avgPool.length || 1;
+
+  const avgLeads = Math.round(avgPool.reduce((s, r) => s + (Number(r.Total_Leads) || 0), 0) / nAvg);
+  const avgCR =
+    Math.round((avgPool.reduce((s, r) => s + (Number(r.Conversion_Rate) || 0), 0) / nAvg) * 100) / 100;
+  const avgAOV = Math.round(avgPool.reduce((s, r) => s + (Number(r.AOV) || 0), 0) / nAvg);
+  const avgBundlePct =
+    Math.round((avgPool.reduce((s, r) => s + (Number(r.Bundle_Pct) || 0), 0) / nAvg) * 10) / 10;
+  const avgRenewalStu =
+    Math.round((avgPool.reduce((s, r) => s + (Number(r.Renewal_Students) || 0), 0) / nAvg) * 10) / 10;
+
+  const getActualVal = (r) =>
+    isPointsMode
+      ? Math.round(((Number(r.Total_Revenue) || 0) / egpPerPoint) * 100) / 100
+      : Math.round((Number(r.Total_Revenue) || 0) * 100) / 100;
+
+  const teamAvgValue =
+    Math.round((avgPool.reduce((s, r) => s + getActualVal(r), 0) / nAvg) * 100) / 100;
+
+  // Build per-rep Pacing & Diagnostic rows
+  const items = safeRows.map((r) => {
+    const actualValue = getActualVal(r);
+    const custom = cfg.perAgentTargets?.[r.employeeId];
+    const assignedTier =
+      custom && ['A', 'B', 'C'].includes(custom.tier)
+        ? custom.tier
+        : custom && Number(custom.value) > 0
+        ? 'CUSTOM'
+        : cfg.activeTier;
+
+    const baseMonthlyTarget =
+      custom && Number(custom.value) > 0
+        ? Number(custom.value)
+        : effectiveTiers[assignedTier] || effectiveTiers[cfg.activeTier] || tierA;
+
+    const periodTarget = Math.round(baseMonthlyTarget * monthsCountInPeriod * 100) / 100;
+    const repWorkDays =
+      custom && Number(custom.workingDays) > 0
+        ? Math.min(31, Math.max(1, Number(custom.workingDays)))
+        : totalWorkingDays;
+    const repElapsedDays = Math.min(repWorkDays, elapsedWorkingDays);
+    const repPaceRatio = repWorkDays > 0 ? Math.min(1, repElapsedDays / repWorkDays) : paceRatio;
+
+    const expectedToDate = Math.round(periodTarget * repPaceRatio * 100) / 100;
+    const attainmentPct = periodTarget > 0 ? Math.round((actualValue / periodTarget) * 1000) / 10 : 0;
+    const pacingPct = expectedToDate > 0 ? Math.round((actualValue / expectedToDate) * 1000) / 10 : 0;
+    const gapValue = Math.round((expectedToDate - actualValue) * 100) / 100; // > 0 means lagging, < 0 means surplus
+    const vsTeamAvgPct =
+      teamAvgValue > 0 ? Math.round(((actualValue - teamAvgValue) / teamAvgValue) * 1000) / 10 : 0;
+
+    // 3-Stage Milestone Check (C -> B -> A scaled to period)
+    const scaledA = effectiveTiers.A * monthsCountInPeriod;
+    const scaledB = effectiveTiers.B * monthsCountInPeriod;
+    const scaledC = effectiveTiers.C * monthsCountInPeriod;
+    const stageReached =
+      actualValue >= scaledA
+        ? 'A'
+        : actualValue >= scaledB
+        ? 'B'
+        : actualValue >= scaledC
+        ? 'C'
+        : 'BELOW';
+
+    const status =
+      pacingPct >= cfg.onTrackThreshold
+        ? 'on_track'
+        : pacingPct >= cfg.followUpThreshold
+        ? 'follow_up'
+        : 'coaching';
+
+    // Objective Multi-Factor Root-Cause Diagnostics (compared to active Sales Team averages)
+    const reasons = [];
+    const leads = Number(r.Total_Leads) || 0;
+    const cr = Number(r.Conversion_Rate) || 0;
+    const aov = Number(r.AOV) || 0;
+    const bundlePct = Number(r.Bundle_Pct) || 0;
+    const orders = Number(r.Total_Orders) || 0;
+    const renStu = Number(r.Renewal_Students) || 0;
+
+    if (orders === 0) {
+      reasons.push({
+        code: 'zero_sales',
+        severity: 'high',
+        labelAr: 'بدون اشتراكات مسجلة',
+        labelEn: 'Zero Sales in Period',
+        detailAr: `0 أوردرات من ${leads.toLocaleString()} ليد`,
+        detailEn: `0 orders from ${leads.toLocaleString()} leads`
+      });
+    } else {
+      if (avgLeads > 0 && leads < avgLeads * 0.72) {
+        reasons.push({
+          code: 'low_leads',
+          severity: 'medium',
+          labelAr: 'حجم داتا أقل من المتوسط',
+          labelEn: 'Low Lead Volume',
+          detailAr: `${leads.toLocaleString()} ليد مقابل متوسط ${avgLeads.toLocaleString()}`,
+          detailEn: `${leads.toLocaleString()} leads vs ${avgLeads.toLocaleString()} avg`
+        });
+      }
+      if (avgCR > 0 && cr < avgCR * 0.78) {
+        reasons.push({
+          code: 'low_cr',
+          severity: 'high',
+          labelAr: 'معدل تحويل (CR%) منخفض',
+          labelEn: 'Low Conversion Rate',
+          detailAr: `CR ${cr}% مقابل متوسط ${avgCR}%`,
+          detailEn: `CR ${cr}% vs ${avgCR}% team avg`
+        });
+      }
+      if ((avgAOV > 0 && aov < avgAOV * 0.85) || (avgBundlePct >= 10 && bundlePct < avgBundlePct * 0.65)) {
+        reasons.push({
+          code: 'low_upsell',
+          severity: 'medium',
+          labelAr: 'ضعف الـ Up-Sell (AOV/باقات)',
+          labelEn: 'Low Up-Sell (AOV / Bundles)',
+          detailAr: `AOV ${Math.round(aov)} ج (متوسط ${avgAOV}) • باقات ${bundlePct}%`,
+          detailEn: `AOV ${Math.round(aov)} EGP (avg ${avgAOV}) • Bundles ${bundlePct}%`
+        });
+      }
+      if (avgRenewalStu >= 3 && renStu === 0) {
+        reasons.push({
+          code: 'low_renewal',
+          severity: 'low',
+          labelAr: 'غياب التجديدات (Renewal)',
+          labelEn: 'No Renewals',
+          detailAr: `0 تجديد مقابل متوسط ${avgRenewalStu} طالب`,
+          detailEn: `0 renewals vs ${avgRenewalStu} team avg`
+        });
+      }
+    }
+
+    if (reasons.length === 0 && status !== 'on_track') {
+      reasons.push({
+        code: 'pacing_volume',
+        severity: 'low',
+        labelAr: 'تباطؤ وتيرة الإغلاق اليومية',
+        labelEn: 'Slower Daily Closing Pace',
+        detailAr: `محتاج تسريع الإغلاق لسد فجوة ${Math.round(Math.max(0, gapValue)).toLocaleString()}`,
+        detailEn: `Needs faster closing pace to cover ${Math.round(Math.max(0, gapValue)).toLocaleString()} gap`
+      });
+    }
+
+    return {
+      ...r,
+      actualValue,
+      assignedTier,
+      hasCustomTarget: Boolean(custom && (Number(custom.value) > 0 || custom.tier)),
+      monthlyTarget: baseMonthlyTarget,
+      periodTarget,
+      expectedToDate,
+      attainmentPct,
+      pacingPct,
+      gapValue,
+      vsTeamAvgPct,
+      stageReached,
+      status,
+      reasons,
+      primaryReason: reasons[0] || null
+    };
+  });
+
+  // Aggregate Status & Pacing Totals
+  const onTrackList = items.filter((x) => x.status === 'on_track');
+  const followUpList = items.filter((x) => x.status === 'follow_up');
+  const coachingList = items.filter((x) => x.status === 'coaching');
+
+  const totalActual = Math.round(items.reduce((s, x) => s + x.actualValue, 0) * 100) / 100;
+  const totalExpected = Math.round(items.reduce((s, x) => s + x.expectedToDate, 0) * 100) / 100;
+  const totalTarget = Math.round(items.reduce((s, x) => s + x.periodTarget, 0) * 100) / 100;
+  const overallPacingPct = totalExpected > 0 ? Math.round((totalActual / totalExpected) * 1000) / 10 : 0;
+  const overallAttainmentPct = totalTarget > 0 ? Math.round((totalActual / totalTarget) * 1000) / 10 : 0;
+  const totalGap = Math.round((totalExpected - totalActual) * 100) / 100;
+
+  return {
+    config: cfg,
+    effectiveTiers,
+    peakMonth,
+    isPointsMode,
+    isAllTime,
+    monthsCountInPeriod,
+    totalWorkingDays,
+    elapsedWorkingDays,
+    autoElapsedWorkingDays,
+    paceRatio,
+    paceRatioPct: Math.round(paceRatio * 1000) / 10,
+    referenceDate,
+    teamBenchmarks: {
+      teamAvgValue,
+      avgLeads,
+      avgCR,
+      avgAOV,
+      avgBundlePct,
+      avgRenewalStu,
+      activeRepsCount: sellingPool.length
+    },
+    summary: {
+      totalReps: items.length,
+      onTrackCount: onTrackList.length,
+      followUpCount: followUpList.length,
+      coachingCount: coachingList.length,
+      onTrackPct: items.length > 0 ? Math.round((onTrackList.length / items.length) * 1000) / 10 : 0,
+      followUpPct: items.length > 0 ? Math.round((followUpList.length / items.length) * 1000) / 10 : 0,
+      coachingPct: items.length > 0 ? Math.round((coachingList.length / items.length) * 1000) / 10 : 0,
+      totalActual,
+      totalExpected,
+      totalTarget,
+      totalGap,
+      overallPacingPct,
+      overallAttainmentPct
+    },
+    items
+  };
 }
 
 export function getUnmatchedOrdersFromCloudDb(db, startDate = '', endDate = '') {

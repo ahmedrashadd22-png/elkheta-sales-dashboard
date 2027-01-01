@@ -29,6 +29,7 @@ import {
   Globe,
   UserPlus,
   Edit3,
+  Target,
   X
 } from 'lucide-react';
 import {
@@ -52,6 +53,10 @@ import {
   getAgentSubscriptionsDetails,
   getStoredCustomAgentNames,
   saveCustomAgentNameToCloud,
+  getStoredTargetConfig,
+  saveTargetConfigToCloud,
+  computeMonthlyPointsBenchmarks,
+  computeTargetPacingAnalytics,
   getStorageStatus
 } from './cloudEngine';
 import { THEMES } from './theme';
@@ -63,6 +68,7 @@ import DataUploadModal from './components/DataUploadModal';
 import TeamsModal from './components/TeamsModal';
 import SupabaseModal from './components/SupabaseModal';
 import AgentNamesModal from './components/AgentNamesModal';
+import TargetPacingPanel from './components/TargetPacingPanel';
 
 function App() {
   const [darkMode, setDarkMode] = useState(() => localStorage.getItem('warm_clay_theme') === 'dark');
@@ -88,6 +94,13 @@ function App() {
   }, [lang, isEn]);
 
   const [activePage, setActivePage] = useState('overview'); // 'overview' | 'intelligence' | 'sources'
+  const [overviewSubTab, setOverviewSubTab] = useState('leaderboard'); // 'leaderboard' | 'pacing'
+
+  // Dynamic Target Pacing & Points Configuration (Synced with Supabase)
+  const [targetConfig, setTargetConfig] = useState(() => getStoredTargetConfig(null));
+  const [savingTargetConfig, setSavingTargetConfig] = useState(false);
+  const [targetConfigSaveMsg, setTargetConfigSaveMsg] = useState('');
+  const egpPerPoint = Number(targetConfig?.egpPerPoint) > 0 ? Number(targetConfig.egpPerPoint) : 250;
 
   // Upload & Modals State
   const [files, setFiles] = useState({ leads: null, payment: null });
@@ -157,9 +170,9 @@ function App() {
   });
 
   // Core Computation
-  const applyComputationFromDb = (db, start, end, stFilter = studentTypeFilter) => {
+  const applyComputationFromDb = (db, start, end, stFilter = studentTypeFilter, pointRate = egpPerPoint) => {
     if (!db) return;
-    const result = computePerformanceFromCloudDb(db, start, end, stFilter);
+    const result = computePerformanceFromCloudDb(db, start, end, stFilter, pointRate);
     setData(result.data || []);
     setDbSummary(result.db_summary || null);
     setPeriodSummary(result.period_summary || null);
@@ -181,8 +194,10 @@ function App() {
       const db = await loadCloudDb(forceCloudRefresh);
       const cloudTeams = getStoredTeams(db);
       if (cloudTeams.length > 0) setSavedTeams(cloudTeams);
+      const storedCfg = getStoredTargetConfig(db);
+      setTargetConfig(storedCfg);
       setCloudDbState(db);
-      applyComputationFromDb(db, start, end, stFilter);
+      applyComputationFromDb(db, start, end, stFilter, storedCfg.egpPerPoint);
     } catch (err) {
       setError(err.message || (isEn ? 'Failed to load database.' : 'تعذر تحميل البيانات.'));
     } finally {
@@ -196,9 +211,25 @@ function App() {
 
   useEffect(() => {
     if (cloudDbState) {
-      applyComputationFromDb(cloudDbState, startDate, endDate, studentTypeFilter);
+      applyComputationFromDb(cloudDbState, startDate, endDate, studentTypeFilter, egpPerPoint);
     }
-  }, [startDate, endDate, studentTypeFilter, cloudDbState]);
+  }, [startDate, endDate, studentTypeFilter, cloudDbState, egpPerPoint]);
+
+  const handleSaveTargetConfigToCloud = async (nextCfg) => {
+    setSavingTargetConfig(true);
+    setTargetConfigSaveMsg('');
+    try {
+      const res = await saveTargetConfigToCloud(nextCfg);
+      setTargetConfig(res.targetConfig);
+      setCloudDbState(res.db);
+      setTargetConfigSaveMsg(isEn ? 'Saved to Supabase ✅' : 'تم الحفظ على Supabase ✅');
+      setTimeout(() => setTargetConfigSaveMsg(''), 3200);
+    } catch (err) {
+      setTargetConfigSaveMsg(err.message || (isEn ? 'Saved locally' : 'تم الحفظ محلياً'));
+    } finally {
+      setSavingTargetConfig(false);
+    }
+  };
 
   // Upload & Clear Handlers
   const handleFileChange = (e, type) => {
@@ -302,10 +333,39 @@ function App() {
     selectedAgentIds.length > 0 ||
     Boolean(searchQuery.trim());
 
+  const monthlyBenchmarks = useMemo(
+    () => computeMonthlyPointsBenchmarks(cloudDbState, egpPerPoint),
+    [cloudDbState, egpPerPoint]
+  );
+
+  // Compute live Target Pacing map for Leaderboard sort & inline badges
+  const fullPacingAnalytics = useMemo(
+    () =>
+      computeTargetPacingAnalytics(data, dbSummary, periodSummary, targetConfig, {
+        startDate,
+        endDate,
+        benchmarks: monthlyBenchmarks
+      }),
+    [data, dbSummary, periodSummary, targetConfig, startDate, endDate, monthlyBenchmarks]
+  );
+
+  const pacingByEmpId = useMemo(() => {
+    const m = new Map();
+    (fullPacingAnalytics?.items || []).forEach((it) => m.set(it.employeeId, it));
+    return m;
+  }, [fullPacingAnalytics]);
+
   // Sorting & Filtering
   const sortRows = (rows) => {
     const copy = [...rows];
-    if (tableSortBy === 'new_students') {
+    if (tableSortBy === 'pacing') {
+      copy.sort(
+        (a, b) =>
+          (pacingByEmpId.get(b.employeeId)?.pacingPct || 0) -
+            (pacingByEmpId.get(a.employeeId)?.pacingPct || 0) ||
+          (b.Total_Revenue || 0) - (a.Total_Revenue || 0)
+      );
+    } else if (tableSortBy === 'new_students') {
       copy.sort((a, b) => (b.New_Students || 0) - (a.New_Students || 0) || (b.New_Revenue || 0) - (a.New_Revenue || 0));
     } else if (tableSortBy === 'renewal_students') {
       copy.sort(
@@ -383,7 +443,7 @@ function App() {
     renewalRev = Math.round(renewalRev * 100) / 100;
     const totalOrders = fawryOrders + vodaOrders;
     const totalRev = Math.round((fawryRev + vodaRev) * 100) / 100;
-    const points = Math.round((totalRev / 250) * 100) / 100;
+    const points = Math.round((totalRev / egpPerPoint) * 100) / 100;
     const convRate = leads > 0 ? Math.round((totalOrders / leads) * 10000) / 100 : 0;
     const denomStu = newStudents + renewalStudents;
     const newPct = denomStu > 0 ? Math.round((newStudents / denomStu) * 1000) / 10 : 0;
@@ -443,7 +503,7 @@ function App() {
         vodaRev: Math.round(vRev * 100) / 100,
         totalOrders: totOrd,
         totalRev: totRev,
-        points: Math.round((totRev / 250) * 100) / 100,
+        points: Math.round((totRev / egpPerPoint) * 100) / 100,
         convRate: leads > 0 ? Math.round((totOrd / leads) * 10000) / 100 : 0
       };
     });
@@ -664,7 +724,7 @@ function App() {
             'Vodafone Revenue': Math.round(sum('Vodafone_Revenue') * 100) / 100,
             'Total Orders': sumOrd,
             'Total Revenue': sumRev,
-            Points: Math.round((sumRev / 250) * 100) / 100,
+            Points: Math.round((sumRev / egpPerPoint) * 100) / 100,
             'Conversion Rate': `${sumLeads > 0 ? ((sumOrd / sumLeads) * 100).toFixed(2) : '0.00'}%`
           }
         : {
@@ -686,7 +746,7 @@ function App() {
             'إيراد فودافون': Math.round(sum('Vodafone_Revenue') * 100) / 100,
             'إجمالي الأوردرات': sumOrd,
             'إجمالي الإيراد': sumRev,
-            'النقاط': Math.round((sumRev / 250) * 100) / 100,
+            'النقاط': Math.round((sumRev / egpPerPoint) * 100) / 100,
             'معدل التحويل': `${sumLeads > 0 ? ((sumOrd / sumLeads) * 100).toFixed(2) : '0.00'}%`
           }
     );
@@ -802,8 +862,26 @@ function App() {
   const dispVodaOrd = isTeamMode ? teamStats.vodaOrders : vodaOrders;
   const dispTotalRev = isTeamMode ? teamStats.totalRev : totalRevenue;
   const dispTotalOrd = isTeamMode ? teamStats.totalOrders : totalOrders;
-  const dispPoints = Math.round((dispTotalRev / 250) * 10) / 10;
+  const dispPoints = Math.round((dispTotalRev / egpPerPoint) * 10) / 10;
   const dispTopAgent = isTeamMode ? teamStats.topAgent : data[0] || null;
+
+  // Team-aware Target Pacing analytics (automatically scopes to selected Team when Team mode is active)
+  const activePacingAnalytics = useMemo(() => {
+    if (!isTeamMode) return fullPacingAnalytics;
+    return computeTargetPacingAnalytics(selectedRows, dbSummary, periodSummary, targetConfig, {
+      startDate,
+      endDate,
+      benchmarks: monthlyBenchmarks
+    });
+  }, [isTeamMode, fullPacingAnalytics, selectedRows, dbSummary, periodSummary, targetConfig, startDate, endDate, monthlyBenchmarks]);
+
+  const activeCoachingAlertCount = useMemo(
+    () =>
+      (activePacingAnalytics?.items || []).filter(
+        (x) => (Number(x.Total_Orders) || 0) > 0 && x.status === 'coaching'
+      ).length,
+    [activePacingAnalytics]
+  );
 
   const dispNewStu = isTeamMode ? teamStats.newStudents : periodSummary?.all_matched_new_students || 0;
   const dispRenStu = isTeamMode ? teamStats.renewalStudents : periodSummary?.all_matched_renewal_students || 0;
@@ -1436,14 +1514,14 @@ function App() {
                 <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                   {/* KPI 1: Total Revenue & Points */}
                   <div
-                    className="p-5 rounded-2xl border flex flex-col justify-between transition-all min-w-0"
+                    className="p-5 rounded-2xl border card-lift flex flex-col justify-between transition-all min-w-0"
                     style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
                     {...tipProps(
                       isEn ? 'Total Target Revenue & Points' : 'إجمالي التارجت والنقاط',
                       isEn
                         ? 'Total revenue matched to sales reps (after active date, student type, and team filters) plus equivalent points.'
                         : 'إجمالي الإيراد المطابق لفريق السيلز (بعد تطبيق فلتر الفترة ونوع الطالب والتيم) والنقاط المكافئة له.',
-                      isEn ? 'Points = Total Revenue ÷ 250' : 'النقاط = إجمالي الإيراد ÷ 250'
+                      isEn ? `Points = Total Revenue ÷ ${egpPerPoint}` : `النقاط = إجمالي الإيراد ÷ ${egpPerPoint}`
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
@@ -1758,9 +1836,100 @@ function App() {
                   </section>
                 )}
 
-                {/* Main Sales Performance Leaderboard Table */}
+                {/* Clean Page 1 Sub-Tabs: Target Overview vs Performance Pacing & Gap Monitor */}
                 <section
-                  className="rounded-3xl border overflow-hidden"
+                  className="p-1.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2"
+                  style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
+                >
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setOverviewSubTab('leaderboard')}
+                      className="px-4 py-2.5 rounded-xl text-xs md:text-sm font-black flex items-center gap-2 cursor-pointer transition-all"
+                      style={{
+                        backgroundColor: overviewSubTab === 'leaderboard' ? t.accent : 'transparent',
+                        color: overviewSubTab === 'leaderboard' ? '#FDFBF7' : t.textSecondary
+                      }}
+                    >
+                      <BarChart3 size={15} />
+                      <span>{isEn ? 'Target Overview & Leaderboard' : 'نظرة عامة على التارجت'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setOverviewSubTab('pacing')}
+                      className="px-4 py-2.5 rounded-xl text-xs md:text-sm font-black flex items-center gap-2 cursor-pointer transition-all"
+                      style={{
+                        backgroundColor: overviewSubTab === 'pacing' ? t.accent : 'transparent',
+                        color: overviewSubTab === 'pacing' ? '#FDFBF7' : t.textSecondary
+                      }}
+                    >
+                      <Target size={15} />
+                      <span>{isEn ? 'Performance Pacing & Gap Monitor' : 'متابعة الأداء والفجوات (Target Pacing)'}</span>
+                      {activeCoachingAlertCount > 0 && (
+                        <span
+                          className="px-2 py-0.5 rounded-full text-[10px] font-black tabular-nums inline-flex items-center gap-1"
+                          style={{
+                            backgroundColor: overviewSubTab === 'pacing' ? 'rgba(255,255,255,0.22)' : t.BerrySoft,
+                            color: overviewSubTab === 'pacing' ? '#FFFFFF' : t.berry
+                          }}
+                        >
+                          <span
+                            className="w-1.5 h-1.5 rounded-full animate-pulse-dot"
+                            style={{ backgroundColor: overviewSubTab === 'pacing' ? '#FFFFFF' : t.berry }}
+                          />
+                          {activeCoachingAlertCount}
+                        </span>
+                      )}
+                    </button>
+                  </div>
+
+                  <div className="hidden md:flex items-center gap-2 px-2 text-[11px] font-extrabold" style={{ color: t.textMuted }}>
+                    <span>
+                      {isEn ? `Stage ${targetConfig.activeTier}:` : `تارجت ${targetConfig.activeTier}:`}{' '}
+                      <strong style={{ color: t.accent }}>
+                        {(activePacingAnalytics?.effectiveTiers?.[targetConfig.activeTier] || 0).toLocaleString()}{' '}
+                        {targetConfig.mode === 'points' ? (isEn ? 'pts' : 'نقطة') : cur}
+                      </strong>
+                    </span>
+                    <span>•</span>
+                    <span>
+                      1 {isEn ? 'pt' : 'نقطة'} = <strong style={{ color: t.textPrimary }}>{egpPerPoint} {cur}</strong>
+                    </span>
+                  </div>
+                </section>
+
+                {/* SUB-TAB 2: TARGET PACING & GAP MONITOR */}
+                {overviewSubTab === 'pacing' && (
+                  <TargetPacingPanel
+                    pacing={activePacingAnalytics}
+                    benchmarks={monthlyBenchmarks}
+                    targetConfig={targetConfig}
+                    onConfigDraftChange={setTargetConfig}
+                    onSaveConfigToCloud={handleSaveTargetConfigToCloud}
+                    savingConfig={savingTargetConfig}
+                    configSaveMsg={targetConfigSaveMsg}
+                    onInspectAgent={handleInspectAgent}
+                    onSelectCycle={(s, e) => {
+                      setCustomDateMode(false);
+                      setStartDate(s);
+                      setEndDate(e);
+                    }}
+                    availableMonths={dbSummary?.available_months || []}
+                    startDate={startDate}
+                    endDate={endDate}
+                    t={t}
+                    darkMode={darkMode}
+                    lang={lang}
+                    tipProps={tipProps}
+                  />
+                )}
+
+                {/* SUB-TAB 1: MAIN SALES PERFORMANCE LEADERBOARD TABLE */}
+                {overviewSubTab === 'leaderboard' && (
+                <>
+                <section
+                  className="rounded-3xl border overflow-hidden animate-fade-up"
                   style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
                 >
                   {/* Table Toolbar */}
@@ -1774,6 +1943,7 @@ function App() {
                       <div className="flex flex-wrap items-center gap-1">
                         {[
                           { id: 'revenue', label: isEn ? '💰 Target' : '💰 التارجت', bg: t.accent },
+                          { id: 'pacing', label: isEn ? '🎯 Pacing %' : '🎯 نسبة التحقيق %', bg: t.plum },
                           { id: 'new_students', label: isEn ? '🟢 Most New' : '🟢 الأكثر New', bg: t.good },
                           { id: 'renewal_students', label: isEn ? '🔵 Most Renewal' : '🔵 الأكثر Renewal', bg: t.teal }
                         ].map((s) => {
@@ -2047,8 +2217,41 @@ function App() {
                                 )}
                               </td>
 
-                              <td className="py-3 px-3 font-extrabold tabular-nums" style={{ color: t.amber }}>
-                                {row.Points}
+                              <td className="py-3 px-3">
+                                {(() => {
+                                  const pInfo = pacingByEmpId.get(row.employeeId);
+                                  const pColor =
+                                    !pInfo
+                                      ? t.amber
+                                      : pInfo.status === 'on_track'
+                                      ? t.good
+                                      : pInfo.status === 'follow_up'
+                                      ? t.amber
+                                      : t.berry;
+                                  return (
+                                    <div className="space-y-1 min-w-[78px]">
+                                      <div className="font-extrabold tabular-nums" style={{ color: t.amber }}>
+                                        {row.Points}
+                                      </div>
+                                      {pInfo && (
+                                        <>
+                                          <div className="w-full h-1.5 rounded-full overflow-hidden" style={{ backgroundColor: t.inputBg }}>
+                                            <div
+                                              className="h-full rounded-full pacing-bar-fill"
+                                              style={{
+                                                width: `${Math.min(100, Math.max(0, pInfo.pacingPct))}%`,
+                                                backgroundColor: pColor
+                                              }}
+                                            />
+                                          </div>
+                                          <div className="text-[10px] font-black tabular-nums" style={{ color: pColor }}>
+                                            {pInfo.pacingPct}%
+                                          </div>
+                                        </>
+                                      )}
+                                    </div>
+                                  );
+                                })()}
                               </td>
 
                               <td className="py-3 px-3">
@@ -2222,6 +2425,8 @@ function App() {
                       </ResponsiveContainer>
                     </div>
                   </section>
+                )}
+                </>
                 )}
               </>
             )}
