@@ -285,10 +285,13 @@ export default function TargetPacingPanel({
         'مقارنة بمتوسط السيلز %': `${r.vsTeamAvgPct > 0 ? '+' : ''}${r.vsTeamAvgPct}%`,
         'المرحلة المحققة (A/B/C)': r.stageReached,
         'عدد الليدز': r.Total_Leads,
-        'معدل التحويل CR%': `${r.Conversion_Rate}%`,
+        'معدل تحويل الطلاب CR%': `${r.Student_CR ?? r.Conversion_Rate}%`,
         'متوسط الأوردر AOV (ج)': Math.round(r.AOV || 0),
         'نسبة الباقات %': `${r.Bundle_Pct || 0}%`,
-        'أهم الأسباب الظاهرة': (r.reasons || []).map((x) => `${x.labelAr} (${x.detailAr})`).join(' | ') || 'أداء مستقر'
+        'نقاط القوة / الأسباب الظاهرة':
+          r.status === 'on_track'
+            ? (r.strengths || []).map((x) => `${x.labelAr} (${x.detailAr})`).join(' | ') || 'أداء متوازن على المسار'
+            : (r.reasons || []).map((x) => `${x.labelAr} (${x.detailAr})`).join(' | ') || 'أداء مستقر'
       }));
 
     const styleSheet = (rowsList, titleText) => {
@@ -506,6 +509,19 @@ export default function TargetPacingPanel({
           </div>
         </div>
       )}
+
+      {/* 1B. Transparent Formula Basis Strip */}
+      <div
+        className="px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold"
+        style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textSecondary }}
+      >
+        <span>
+          📐 <strong style={{ color: t.textPrimary }}>{isEn ? 'Calculation Basis:' : 'أساس الحسبة:'}</strong>{' '}
+          {isEn
+            ? `Expected To-Date = Target (${fmtVal(effectiveTiers[targetConfig.activeTier])}${monthsCountInPeriod > 1 ? ` × ${monthsCountInPeriod} mo` : ''}) × (${elapsedWorkingDays}/${totalWorkingDays} work days) • Student CR% = Unique Students ÷ Leads (≤100%) • Weighted AOV: ${teamBenchmarks.avgAOV} EGP • Bundles: ${teamBenchmarks.avgBundlePct}%`
+            : `المتوقع حتى اليوم = التارجت (${fmtVal(effectiveTiers[targetConfig.activeTier])}${monthsCountInPeriod > 1 ? ` × ${monthsCountInPeriod} شهور` : ''}) × (${elapsedWorkingDays} ÷ ${totalWorkingDays} يوم عمل) • CR% = الطلاب الفريدين ÷ الليدز • متوسط AOV المرجّح: ${teamBenchmarks.avgAOV} ج • الباقات: ${teamBenchmarks.avgBundlePct}%`}
+        </span>
+      </div>
 
       {/* 2. Executive Hero Command Deck (3 Visually Rich Cards) */}
       <section className="grid grid-cols-1 xl:grid-cols-12 gap-4">
@@ -1489,15 +1505,17 @@ export default function TargetPacingPanel({
                               }}
                             />
                           </div>
-                          {/* Vertical Expected To-Date Pace Marker */}
-                          <div
-                            className="absolute -top-1 -bottom-1 w-[2.5px] rounded-full shadow-sm"
-                            style={{
-                              [isEn ? 'left' : 'right']: `${markerPct}%`,
-                              backgroundColor: t.textPrimary
-                            }}
-                            title={`${isEn ? 'Expected To-Date' : 'خط المسار المتوقع اليوم'}: ${fmtVal(item.expectedToDate)} ${unitLabel}`}
-                          />
+                          {/* Vertical Expected To-Date Pace Marker (only shown mid-cycle so end-of-month stays crisp) */}
+                          {markerPct < 97 && (
+                            <div
+                              className="absolute -top-1 -bottom-1 w-[2.5px] rounded-full shadow-sm"
+                              style={{
+                                [isEn ? 'left' : 'right']: `${markerPct}%`,
+                                backgroundColor: t.textPrimary
+                              }}
+                              title={`${isEn ? 'Expected To-Date' : 'خط المسار المتوقع اليوم'}: ${fmtVal(item.expectedToDate)} ${unitLabel}`}
+                            />
+                          )}
                         </div>
 
                         <div className="flex items-center justify-between text-[10px] font-bold tabular-nums" style={{ color: t.textMuted }}>
@@ -1558,10 +1576,33 @@ export default function TargetPacingPanel({
                       </span>
                     </td>
 
-                    {/* Diagnostic Root-Cause Chips */}
+                    {/* Status-Aware Insights: Strengths for On-Track reps, Root Causes for Follow-up / Coaching reps */}
                     <td className="py-3.5 px-4">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        {item.reasons && item.reasons.length > 0 ? (
+                        {item.status === 'on_track' ? (
+                          item.strengths && item.strengths.length > 0 ? (
+                            item.strengths.map((sg, sIdx) => {
+                              const chipColor =
+                                sg.tone === 'good' ? t.good : sg.tone === 'teal' ? t.teal : t.accent;
+                              const chipBg =
+                                sg.tone === 'good' ? t.goodSoft : sg.tone === 'teal' ? t.tealSoft : t.accentSoft;
+                              return (
+                                <span
+                                  key={sIdx}
+                                  title={isEn ? sg.detailEn : sg.detailAr}
+                                  className="px-2 py-0.5 rounded-lg text-[10px] font-extrabold border cursor-help"
+                                  style={{ backgroundColor: chipBg, borderColor: `${chipColor}44`, color: chipColor }}
+                                >
+                                  {isEn ? sg.labelEn : sg.labelAr}
+                                </span>
+                              );
+                            })
+                          ) : (
+                            <span className="text-[11px] font-bold" style={{ color: t.good }}>
+                              ✨ {isEn ? 'On track with balanced metrics' : 'أداء متوازن على المسار'}
+                            </span>
+                          )
+                        ) : item.reasons && item.reasons.length > 0 ? (
                           item.reasons.map((rs, rIdx) => {
                             const chipColor =
                               rs.severity === 'high' ? t.berry : rs.severity === 'medium' ? t.amber : t.teal;
@@ -1585,8 +1626,9 @@ export default function TargetPacingPanel({
                         )}
                       </div>
                       <div className="text-[10px] font-semibold mt-1 tabular-nums" style={{ color: t.textMuted }}>
-                        Leads: <strong>{item.Total_Leads.toLocaleString()}</strong> • CR:{' '}
-                        <strong>{item.Conversion_Rate}%</strong> • AOV:{' '}
+                        Leads: <strong>{item.Total_Leads.toLocaleString()}</strong> •{' '}
+                        {isEn ? 'Stu CR:' : 'تحويل طلاب:'}{' '}
+                        <strong>{item.Student_CR ?? item.Conversion_Rate}%</strong> • AOV:{' '}
                         <strong>{Math.round(item.AOV || 0)} {cur}</strong> • Bundles:{' '}
                         <strong>{item.Bundle_Pct || 0}%</strong>
                       </div>

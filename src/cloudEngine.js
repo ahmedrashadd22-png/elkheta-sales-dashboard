@@ -2224,17 +2224,25 @@ export function computeTargetPacingAnalytics(
 
   // Active cohort benchmarks for Root-Cause Diagnostics (only reps with Leads or Orders)
   const safeRows = Array.isArray(rows) ? rows : [];
+  const sellingPool = safeRows.filter((r) => (Number(r.Total_Revenue) || 0) > 0 && (Number(r.Total_Orders) || 0) > 0);
   const activePool = safeRows.filter((r) => (Number(r.Total_Revenue) || 0) > 0 || (Number(r.Total_Leads) || 0) > 0);
-  const sellingPool = safeRows.filter((r) => (Number(r.Total_Revenue) || 0) > 0);
   const avgPool = sellingPool.length > 0 ? sellingPool : activePool;
   const nAvg = avgPool.length || 1;
 
-  const avgLeads = Math.round(avgPool.reduce((s, r) => s + (Number(r.Total_Leads) || 0), 0) / nAvg);
+  // TRUE WEIGHTED team benchmarks (never distorted by 1-order high-ticket reps!)
+  const sumPoolRev = avgPool.reduce((s, r) => s + (Number(r.Total_Revenue) || 0), 0);
+  const sumPoolOrders = avgPool.reduce((s, r) => s + (Number(r.Total_Orders) || 0), 0);
+  const sumPoolBundles = avgPool.reduce((s, r) => s + (Number(r.Bundle_Orders) || 0), 0);
+  const sumPoolLeads = avgPool.reduce((s, r) => s + (Number(r.Total_Leads) || 0), 0);
+  const sumPoolStudents = avgPool.reduce((s, r) => s + (Number(r.Total_Students) || 0), 0);
+
+  const avgLeads = Math.round(sumPoolLeads / nAvg);
+  // True Student Conversion Rate (Unique Subscribed Students / Leads) — never exceeds 100%
   const avgCR =
-    Math.round((avgPool.reduce((s, r) => s + (Number(r.Conversion_Rate) || 0), 0) / nAvg) * 100) / 100;
-  const avgAOV = Math.round(avgPool.reduce((s, r) => s + (Number(r.AOV) || 0), 0) / nAvg);
+    sumPoolLeads > 0 ? Math.min(100, Math.round((sumPoolStudents / sumPoolLeads) * 10000) / 100) : 0;
+  const avgAOV = sumPoolOrders > 0 ? Math.round(sumPoolRev / sumPoolOrders) : 0;
   const avgBundlePct =
-    Math.round((avgPool.reduce((s, r) => s + (Number(r.Bundle_Pct) || 0), 0) / nAvg) * 10) / 10;
+    sumPoolOrders > 0 ? Math.round((sumPoolBundles / sumPoolOrders) * 1000) / 10 : 0;
   const avgRenewalStu =
     Math.round((avgPool.reduce((s, r) => s + (Number(r.Renewal_Students) || 0), 0) / nAvg) * 10) / 10;
 
@@ -2297,16 +2305,78 @@ export function computeTargetPacingAnalytics(
         ? 'follow_up'
         : 'coaching';
 
-    // Objective Multi-Factor Root-Cause Diagnostics (compared to active Sales Team averages)
-    const reasons = [];
     const leads = Number(r.Total_Leads) || 0;
-    const cr = Number(r.Conversion_Rate) || 0;
+    const totStu = Number(r.Total_Students) || 0;
+    // True Student Conversion Rate (Unique Subscribed Students ÷ Leads, capped cleanly at 100%)
+    const studentCR = leads > 0 ? Math.min(100, Math.round((totStu / leads) * 10000) / 100) : 0;
     const aov = Number(r.AOV) || 0;
     const bundlePct = Number(r.Bundle_Pct) || 0;
     const orders = Number(r.Total_Orders) || 0;
     const renStu = Number(r.Renewal_Students) || 0;
 
-    if (orders === 0) {
+    // Status-Aware Diagnostics:
+    // - On-Track reps show positive Strengths (and at most a soft neutral Up-Sell opportunity tip)
+    // - Follow-up / Coaching Priority reps show objective Root-Cause lagging reasons vs TRUE weighted averages
+    const reasons = [];
+    const strengths = [];
+
+    if (status === 'on_track') {
+      if (pacingPct >= 125) {
+        strengths.push({
+          code: 'top_performer',
+          tone: 'good',
+          labelAr: '⭐ متجاوز التارجت',
+          labelEn: 'Exceeding Target',
+          detailAr: `محقق ${pacingPct}% من المتوقع حتى اليوم`,
+          detailEn: `At ${pacingPct}% of expected to-date pace`
+        });
+      }
+      if (avgCR > 0 && studentCR >= avgCR * 1.15) {
+        strengths.push({
+          code: 'high_cr',
+          tone: 'teal',
+          labelAr: '🔥 تحويل قوي',
+          labelEn: 'Strong CR%',
+          detailAr: `تحويل ${studentCR}% مقابل متوسط ${avgCR}%`,
+          detailEn: `CR ${studentCR}% vs ${avgCR}% weighted avg`
+        });
+      }
+      if (avgBundlePct > 0 && bundlePct >= avgBundlePct * 1.15) {
+        strengths.push({
+          code: 'strong_bundles',
+          tone: 'good',
+          labelAr: '📦 متميز في الباقات',
+          labelEn: 'Strong Bundles',
+          detailAr: `نسبة الباقات ${bundlePct}% مقابل متوسط ${avgBundlePct}%`,
+          detailEn: `Bundles ${bundlePct}% vs ${avgBundlePct}% team avg`
+        });
+      }
+      if (avgAOV > 0 && aov >= avgAOV * 1.12) {
+        strengths.push({
+          code: 'high_aov',
+          tone: 'good',
+          labelAr: '💎 فاتورة عالية (AOV)',
+          labelEn: 'High AOV',
+          detailAr: `AOV ${Math.round(aov)} ج مقابل متوسط ${avgAOV} ج`,
+          detailEn: `AOV ${Math.round(aov)} vs ${avgAOV} EGP avg`
+        });
+      }
+      if (
+        avgAOV > 0 &&
+        aov < avgAOV * 0.78 &&
+        avgBundlePct > 0 &&
+        bundlePct < avgBundlePct * 0.7
+      ) {
+        strengths.push({
+          code: 'upsell_opportunity',
+          tone: 'tip',
+          labelAr: '💡 فرصة رفع الباقات',
+          labelEn: 'Up-Sell Opportunity',
+          detailAr: `أداء ممتاز ويمكن مضاعفته برفع الباقات (${bundlePct}% مقابل ${avgBundlePct}%)`,
+          detailEn: `Strong rep; upside in Bundles (${bundlePct}% vs ${avgBundlePct}%)`
+        });
+      }
+    } else if (orders === 0) {
       reasons.push({
         code: 'zero_sales',
         severity: 'high',
@@ -2326,24 +2396,26 @@ export function computeTargetPacingAnalytics(
           detailEn: `${leads.toLocaleString()} leads vs ${avgLeads.toLocaleString()} avg`
         });
       }
-      if (avgCR > 0 && cr < avgCR * 0.78) {
+      if (avgCR > 0 && studentCR < avgCR * 0.78) {
         reasons.push({
           code: 'low_cr',
           severity: 'high',
           labelAr: 'معدل تحويل (CR%) منخفض',
           labelEn: 'Low Conversion Rate',
-          detailAr: `CR ${cr}% مقابل متوسط ${avgCR}%`,
-          detailEn: `CR ${cr}% vs ${avgCR}% team avg`
+          detailAr: `CR طلاب ${studentCR}% مقابل متوسط ${avgCR}%`,
+          detailEn: `Student CR ${studentCR}% vs ${avgCR}% weighted avg`
         });
       }
-      if ((avgAOV > 0 && aov < avgAOV * 0.85) || (avgBundlePct >= 10 && bundlePct < avgBundlePct * 0.65)) {
+      const isLowAov = avgAOV > 0 && aov < avgAOV * 0.85;
+      const isLowBundle = avgBundlePct >= 10 && bundlePct < avgBundlePct * 0.8;
+      if ((isLowAov && isLowBundle) || (avgAOV > 0 && aov < avgAOV * 0.72)) {
         reasons.push({
           code: 'low_upsell',
           severity: 'medium',
           labelAr: 'ضعف الـ Up-Sell (AOV/باقات)',
           labelEn: 'Low Up-Sell (AOV / Bundles)',
-          detailAr: `AOV ${Math.round(aov)} ج (متوسط ${avgAOV}) • باقات ${bundlePct}%`,
-          detailEn: `AOV ${Math.round(aov)} EGP (avg ${avgAOV}) • Bundles ${bundlePct}%`
+          detailAr: `AOV ${Math.round(aov)} ج (متوسط مرجّح ${avgAOV}) • باقات ${bundlePct}% (متوسط ${avgBundlePct}%)`,
+          detailEn: `AOV ${Math.round(aov)} EGP (weighted avg ${avgAOV}) • Bundles ${bundlePct}% (avg ${avgBundlePct}%)`
         });
       }
       if (avgRenewalStu >= 3 && renStu === 0) {
@@ -2356,21 +2428,21 @@ export function computeTargetPacingAnalytics(
           detailEn: `0 renewals vs ${avgRenewalStu} team avg`
         });
       }
-    }
-
-    if (reasons.length === 0 && status !== 'on_track') {
-      reasons.push({
-        code: 'pacing_volume',
-        severity: 'low',
-        labelAr: 'تباطؤ وتيرة الإغلاق اليومية',
-        labelEn: 'Slower Daily Closing Pace',
-        detailAr: `محتاج تسريع الإغلاق لسد فجوة ${Math.round(Math.max(0, gapValue)).toLocaleString()}`,
-        detailEn: `Needs faster closing pace to cover ${Math.round(Math.max(0, gapValue)).toLocaleString()} gap`
-      });
+      if (reasons.length === 0) {
+        reasons.push({
+          code: 'pacing_volume',
+          severity: 'low',
+          labelAr: 'تباطؤ وتيرة الإغلاق اليومية',
+          labelEn: 'Slower Daily Closing Pace',
+          detailAr: `محتاج تسريع الإغلاق لسد فجوة ${Math.round(Math.max(0, gapValue)).toLocaleString()}`,
+          detailEn: `Needs faster closing pace to cover ${Math.round(Math.max(0, gapValue)).toLocaleString()} gap`
+        });
+      }
     }
 
     return {
       ...r,
+      Student_CR: studentCR,
       actualValue,
       assignedTier,
       hasCustomTarget: Boolean(custom && (Number(custom.value) > 0 || custom.tier)),
@@ -2384,6 +2456,7 @@ export function computeTargetPacingAnalytics(
       stageReached,
       status,
       reasons,
+      strengths,
       primaryReason: reasons[0] || null
     };
   });

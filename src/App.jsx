@@ -1857,7 +1857,17 @@ function App() {
 
                     <button
                       type="button"
-                      onClick={() => setOverviewSubTab('pacing')}
+                      onClick={() => {
+                        setOverviewSubTab('pacing');
+                        // Auto-select latest single business cycle when opening Target Pacing from All-Time
+                        // so monthly targets are never multiplied across 5 historical months
+                        if (!startDate && !endDate && dbSummary?.available_months?.length > 0) {
+                          const latest = dbSummary.available_months[0];
+                          setCustomDateMode(false);
+                          setStartDate(latest.startDate);
+                          setEndDate(latest.endDate);
+                        }
+                      }}
                       className="px-4 py-2.5 rounded-xl text-xs md:text-sm font-black flex items-center gap-2 cursor-pointer transition-all"
                       style={{
                         backgroundColor: overviewSubTab === 'pacing' ? t.accent : 'transparent',
