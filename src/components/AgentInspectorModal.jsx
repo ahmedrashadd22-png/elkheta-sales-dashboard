@@ -454,91 +454,52 @@ export default function AgentInspectorModal({
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               {(tab === 'students' || tab === 'subscriptions') && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    {
-                      id: 'all',
-                      label: `${isEn ? 'All' : 'الكل'} (${tab === 'students' ? (inspectedAgent.studentsList || []).length : inspectedAgent.allOrders.length})`,
-                      bg: t.accent
-                    },
-                    {
-                      id: 'new',
-                      label: `🟢 New (${tab === 'students' ? inspectedAgent.newStudentsCount || 0 : inspectedAgent.newOrdersCount || 0})`,
-                      bg: t.good
-                    },
-                    {
-                      id: 'renewal',
-                      label: `🔵 Renewal (${tab === 'students' ? inspectedAgent.renewalStudentsCount || 0 : inspectedAgent.renewalOrdersCount || 0})`,
-                      bg: t.teal
-                    }
-                  ].map((opt) => {
-                    const active = studentTypeFilter === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        onClick={() => setStudentTypeFilter(opt.id)}
-                        className="px-3 py-1 rounded-xl text-xs font-extrabold border cursor-pointer transition-all"
-                        style={{
-                          backgroundColor: active ? opt.bg : t.inputBg,
-                          borderColor: active ? opt.bg : t.cardBorder,
-                          color: active ? '#FDFBF7' : t.textSecondary
-                        }}
-                      >
-                        {opt.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <select
+                  value={studentTypeFilter}
+                  onChange={(e) => setStudentTypeFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer focus:outline-none"
+                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                >
+                  <option value="all">
+                    {`${isEn ? 'All Students' : 'كل الأنواع'} (${tab === 'students' ? (inspectedAgent.studentsList || []).length : inspectedAgent.allOrders.length})`}
+                  </option>
+                  <option value="new">
+                    {`🟢 New (${tab === 'students' ? inspectedAgent.newStudentsCount || 0 : inspectedAgent.newOrdersCount || 0})`}
+                  </option>
+                  <option value="renewal">
+                    {`🔵 Renewal (${tab === 'students' ? inspectedAgent.renewalStudentsCount || 0 : inspectedAgent.renewalOrdersCount || 0})`}
+                  </option>
+                </select>
               )}
 
               {tab === 'subscriptions' && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { id: 'all', label: isEn ? 'All Channels' : 'كل القنوات' },
-                    { id: 'Fawry', label: `${isEn ? 'Fawry' : 'فوري'} (${inspectedAgent.directFawryCount})` },
-                    { id: 'Vodafone', label: `${isEn ? 'Vodafone' : 'فودافون'} (${inspectedAgent.directVodaCount})` },
-                    { id: 'payment_code', label: `PayPhone (${inspectedAgent.paymentCodeOrdersCount || 0})` },
-                    { id: 'parent', label: `${isEn ? 'Parent' : 'ولي أمر'} (${inspectedAgent.parentOrdersCount})` }
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      onClick={() => setSourceFilter(f.id)}
-                      className="px-2.5 py-1 rounded-xl text-[11px] font-bold border cursor-pointer"
-                      style={{
-                        backgroundColor: sourceFilter === f.id ? t.appliedBg : t.inputBg,
-                        borderColor: sourceFilter === f.id ? t.accent : t.cardBorder,
-                        color: sourceFilter === f.id ? t.accent : t.textSecondary
-                      }}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
+                <select
+                  value={sourceFilter}
+                  onChange={(e) => setSourceFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer focus:outline-none"
+                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                >
+                  <option value="all">{isEn ? 'All Channels' : 'كل قنوات الدفع'}</option>
+                  <option value="Fawry">{`${isEn ? 'Fawry' : 'فوري'} (${inspectedAgent.directFawryCount})`}</option>
+                  <option value="Vodafone">{`${isEn ? 'Vodafone Cash' : 'فودافون كاش'} (${inspectedAgent.directVodaCount})`}</option>
+                  <option value="payment_code">{`PayPhone (${inspectedAgent.paymentCodeOrdersCount || 0})`}</option>
+                  <option value="parent">{`${isEn ? 'Parent Phone' : 'ولي أمر'} (${inspectedAgent.parentOrdersCount})`}</option>
+                </select>
               )}
 
               {tab === 'phones' && (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  {[
-                    { id: 'all', label: `${isEn ? 'All' : 'الكل'} (${inspectedAgent.leadPhones.length})` },
-                    { id: 'subscribed', label: `✅ ${isEn ? 'Subscribed' : 'مشترك'} (${inspectedAgent.leadPhones.filter((p) => p.isSubscribed).length})` },
-                    { id: 'unsubscribed', label: `⏳ ${isEn ? 'Not Subscribed' : 'غير مشترك'} (${inspectedAgent.leadPhones.filter((p) => !p.isSubscribed).length})` }
-                  ].map((f) => (
-                    <button
-                      key={f.id}
-                      onClick={() => setPhoneFilter(f.id)}
-                      className="px-3 py-1 rounded-xl text-xs font-bold border cursor-pointer"
-                      style={{
-                        backgroundColor: phoneFilter === f.id ? t.appliedBg : t.inputBg,
-                        borderColor: phoneFilter === f.id ? t.accent : t.cardBorder,
-                        color: phoneFilter === f.id ? t.accent : t.textSecondary
-                      }}
-                    >
-                      {f.label}
-                    </button>
-                  ))}
-                </div>
+                <select
+                  value={phoneFilter}
+                  onChange={(e) => setPhoneFilter(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer focus:outline-none"
+                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                >
+                  <option value="all">{`${isEn ? 'All Phones' : 'كل الأرقام'} (${inspectedAgent.leadPhones.length})`}</option>
+                  <option value="subscribed">{`✅ ${isEn ? 'Subscribed' : 'مشترك'} (${inspectedAgent.leadPhones.filter((p) => p.isSubscribed).length})`}</option>
+                  <option value="unsubscribed">{`⏳ ${isEn ? 'Not Subscribed' : 'غير مشترك'} (${inspectedAgent.leadPhones.filter((p) => !p.isSubscribed).length})`}</option>
+                </select>
               )}
             </div>
           </div>

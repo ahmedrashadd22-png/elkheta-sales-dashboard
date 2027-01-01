@@ -634,7 +634,7 @@ export default function TargetPacingPanel({
         </div>
       )}
 
-      {/* 1. Smart All-Time Cycle Quick-Jump Strip */}
+      {/* 1. Smart All-Time Cycle Quick-Jump Dropdown */}
       {isAllTime && availableMonths.length > 0 && (
         <div
           className="px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 text-xs"
@@ -649,23 +649,26 @@ export default function TargetPacingPanel({
             <Calendar size={15} style={{ color: t.accent }} />
             <span>
               {isEn
-                ? `Showing All-Time (${monthsCountInPeriod} cycles scaled). Pick a single month for exact daily pacing:`
-                : `معروض حالياً كل الفترات (${monthsCountInPeriod} دورات مجمعة) — اختار دورة شهر محددة للمتابعة اليومية الدقيقة:`}
+                ? `Showing All-Time (${monthsCountInPeriod} cycles scaled). Pick a single month for exact pacing:`
+                : `معروض حالياً كل الفترات (${monthsCountInPeriod} دورات مجمعة) — اختر دورة شهر محددة للمتابعة الدقيقة:`}
             </span>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {availableMonths.slice(0, 5).map((m) => (
-              <button
-                key={m.ym}
-                type="button"
-                onClick={() => onSelectCycle(m.startDate, m.endDate)}
-                className="px-3 py-1 rounded-xl border text-[11px] font-extrabold cursor-pointer transition-all hover:scale-105"
-                style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.accent }}
-              >
-                {m.shortLabel}
-              </button>
+          <select
+            value=""
+            onChange={(e) => {
+              const found = availableMonths.find((x) => x.ym === e.target.value);
+              if (found) onSelectCycle(found.startDate, found.endDate);
+            }}
+            className="px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+            style={{ backgroundColor: t.cardBg, borderColor: t.accent, color: t.accent }}
+          >
+            <option value="">{isEn ? '📅 Jump to a monthly cycle...' : '📅 اختر دورة شهر محددة...'}</option>
+            {availableMonths.map((m) => (
+              <option key={m.ym} value={m.ym}>
+                {m.shortLabel} ({(m.count || 0).toLocaleString()})
+              </option>
             ))}
-          </div>
+          </select>
         </div>
       )}
 
@@ -693,20 +696,23 @@ export default function TargetPacingPanel({
                   : `✅ سيلز نشطين فقط (${summary.totalReps}) • مستبعد ${excludedCounts.inactiveCount} غير نشط + ${excludedCounts.nonSalesCount} كوردينيتور/داتا/أدمن`}
               </span>
             )}
-            <button
-              type="button"
-              onClick={() => onToggleActiveSalesOnly(!activeSalesOnly)}
-              className="px-2.5 py-1 rounded-lg border text-[10px] font-black cursor-pointer transition-all"
+            <select
+              value={activeSalesOnly ? 'active_sales' : 'all'}
+              onChange={(e) => onToggleActiveSalesOnly(e.target.value === 'active_sales')}
+              className="px-2.5 py-1 rounded-xl border text-[11px] font-extrabold cursor-pointer focus:outline-none"
               style={{
                 backgroundColor: activeSalesOnly ? t.cardBg : t.amberSoft,
                 borderColor: activeSalesOnly ? t.cardBorder : t.amber,
                 color: activeSalesOnly ? t.textPrimary : t.amber
               }}
             >
-              {activeSalesOnly
-                ? isEn ? 'Show All Roster' : 'إظهار الكل (بالمتوقفين والكوردينيتورز)'
-                : isEn ? 'Filter to Active Sales Only' : 'فلترة على السيلز النشطين فقط'}
-            </button>
+              <option value="active_sales">
+                {isEn ? `✅ Active Sales Only (${summary.totalReps})` : `✅ سيلز نشطين فقط (${summary.totalReps})`}
+              </option>
+              <option value="all">
+                {isEn ? '🌐 Show All Roster (Incl. Inactive/Coord)' : '🌐 الكل (بالمتوقفين والكوردينيتورز)'}
+              </option>
+            </select>
           </div>
         )}
       </div>
@@ -816,42 +822,38 @@ export default function TargetPacingPanel({
             </div>
           </div>
 
-          {/* Interactive 3-Stage Milestone Selector (C -> B -> A) */}
+          {/* 3-Stage Milestone Selector Dropdown (A / B / C) */}
           <div className="pt-3 border-t space-y-1.5" style={{ borderColor: t.cardBorder }}>
             <div className="flex items-center justify-between text-[10px] font-extrabold" style={{ color: t.textMuted }}>
-              <span>{isEn ? 'Target Stages (Click to switch)' : 'مراحل التارجت الـ 3 (اضغط للتبديل)'}</span>
+              <span>{isEn ? 'Active Target Stage (A / B / C)' : 'مرحلة التارجت الفعّالة (A / B / C)'}</span>
               {targetConfig.useAutoPeakDefault && peakMonth && (
                 <span style={{ color: t.good }}>
                   ✨ {isEn ? `Auto Peak (${peakMonth.shortLabelAr})` : `افتراضي أعلى متوسط (${peakMonth.shortLabelAr})`}
                 </span>
               )}
             </div>
-            <div className="grid grid-cols-3 gap-1.5">
-              {['C', 'B', 'A'].map((tierKey) => {
-                const isAct = targetConfig.activeTier === tierKey;
-                const tierColor = tierKey === 'A' ? t.good : tierKey === 'B' ? t.accent : t.teal;
-                return (
-                  <button
-                    key={tierKey}
-                    type="button"
-                    onClick={() => patchConfig({ activeTier: tierKey })}
-                    className="p-2 rounded-xl border text-center cursor-pointer transition-all hover:scale-[1.03]"
-                    style={{
-                      backgroundColor: isAct ? tierColor : t.inputBg,
-                      borderColor: isAct ? tierColor : t.cardBorder,
-                      color: isAct ? '#FDFBF7' : t.textPrimary
-                    }}
-                  >
-                    <div className="text-[10px] font-black opacity-90">
-                      {isEn ? `Stage ${tierKey}` : `مرحلة ${tierKey}`}
-                    </div>
-                    <div className="text-xs font-black tabular-nums mt-0.5">
-                      {fmtVal(effectiveTiers[tierKey])} {unitLabel}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
+            <select
+              value={targetConfig.activeTier}
+              onChange={(e) => patchConfig({ activeTier: e.target.value })}
+              className="w-full px-3 py-2 rounded-xl border text-xs font-black cursor-pointer focus:outline-none"
+              style={{ backgroundColor: t.inputBg, borderColor: t.accent, color: t.textPrimary }}
+            >
+              <option value="A">
+                {isEn
+                  ? `🥇 Stage A (Full Target) — ${fmtVal(effectiveTiers.A)} ${unitLabel}`
+                  : `🥇 مرحلة A (التارجت الكامل) — ${fmtVal(effectiveTiers.A)} ${unitLabel}`}
+              </option>
+              <option value="B">
+                {isEn
+                  ? `🥈 Stage B (Mid Target) — ${fmtVal(effectiveTiers.B)} ${unitLabel}`
+                  : `🥈 مرحلة B (المستوى المتوسط) — ${fmtVal(effectiveTiers.B)} ${unitLabel}`}
+              </option>
+              <option value="C">
+                {isEn
+                  ? `🥉 Stage C (Base Target) — ${fmtVal(effectiveTiers.C)} ${unitLabel}`
+                  : `🥉 مرحلة C (المستوى الأساسي) — ${fmtVal(effectiveTiers.C)} ${unitLabel}`}
+              </option>
+            </select>
           </div>
         </div>
 
@@ -1038,36 +1040,40 @@ export default function TargetPacingPanel({
             </div>
           </div>
 
-          {/* Monthly Avg Points Benchmark Chips */}
+          {/* Monthly Avg Points Benchmark Dropdown */}
           {benchmarks?.months?.length > 0 && (
             <div className="space-y-1.5 pt-2 border-t" style={{ borderColor: t.cardBorder }}>
-              <div className="text-[10px] font-extrabold flex items-center justify-between" style={{ color: t.textMuted }}>
-                <span>{isEn ? 'Monthly Avg Benchmarks (Click to apply)' : 'متوسط النقاط لكل شهر (اضغط لتطبيقه كتارجت)'}</span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
+              <label className="text-[10px] font-extrabold block" style={{ color: t.textMuted }}>
+                {isEn ? 'Apply Monthly Avg as Target Benchmark' : 'تطبيق متوسط نقاط أي شهر كتارجت مرجعي'}
+              </label>
+              <select
+                value=""
+                onChange={(e) => {
+                  const found = benchmarks.months.find((x) => x.ym === e.target.value);
+                  if (found) handleApplyMonthBenchmark(found);
+                }}
+                className="w-full px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+              >
+                <option value="">
+                  {isEn
+                    ? `📊 Select month benchmark (Peak: ${peakMonth ? Math.round(peakMonth.avgPoints) : '-'} pts)...`
+                    : `📊 اختر متوسط شهر لتطبيقه (الأعلى: ${peakMonth ? `${peakMonth.shortLabelAr} • ${Math.round(peakMonth.avgPoints)} نقطة` : '-'})...`}
+                </option>
                 {benchmarks.months.map((m) => {
                   const isPeak = peakMonth && peakMonth.ym === m.ym;
-                  const valDisp = targetConfig.mode === 'points' ? `${Math.round(m.avgPoints)} pts` : `${Math.round(m.avgRev / 1000)}k`;
+                  const valDisp =
+                    targetConfig.mode === 'points'
+                      ? `${Math.round(m.avgPoints)} ${isEn ? 'pts' : 'نقطة'}`
+                      : `${Math.round(m.avgRev).toLocaleString()} ${cur}`;
                   return (
-                    <button
-                      key={m.ym}
-                      type="button"
-                      onClick={() => handleApplyMonthBenchmark(m)}
-                      className="px-2.5 py-1 rounded-xl border text-[10px] font-extrabold cursor-pointer transition-all hover:scale-105 flex items-center gap-1"
-                      style={{
-                        backgroundColor: isPeak ? t.goodSoft : t.inputBg,
-                        borderColor: isPeak ? t.good : t.cardBorder,
-                        color: isPeak ? t.good : t.textSecondary
-                      }}
-                      title={`${m.shortLabel} • Avg: ${m.avgPoints} pts (${m.avgRev.toLocaleString()} EGP) • ${m.activeReps} active reps`}
-                    >
-                      {isPeak && <span>★</span>}
-                      <span>{isEn ? `M${m.endM}` : m.shortLabelAr}:</span>
-                      <span className="tabular-nums font-black">{valDisp}</span>
-                    </button>
+                    <option key={m.ym} value={m.ym}>
+                      {isPeak ? '★ ' : ''}
+                      {isEn ? m.shortLabel : `${m.shortLabelAr} (${m.startDate.slice(5)} ➔ ${m.endDate.slice(5)})`} — {valDisp} ({m.activeReps} {isEn ? 'reps' : 'سيلز'})
+                    </option>
                   );
                 })}
-              </div>
+              </select>
             </div>
           )}
 
@@ -1190,35 +1196,20 @@ export default function TargetPacingPanel({
               />
             </div>
 
-            {/* Target Mode */}
+            {/* Target Mode Dropdown */}
             <div className="space-y-1">
               <label className="font-extrabold block" style={{ color: t.textSecondary }}>
                 {isEn ? 'Target Unit Mode' : 'وحدة قياس التارجت'}
               </label>
-              <div className="p-1 rounded-xl border grid grid-cols-2 gap-1" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-                <button
-                  type="button"
-                  onClick={() => handleModeSwitch('points')}
-                  className="py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: targetConfig.mode === 'points' ? t.accent : 'transparent',
-                    color: targetConfig.mode === 'points' ? '#FDFBF7' : t.textSecondary
-                  }}
-                >
-                  ⭐ {isEn ? 'Points' : 'بالنقاط'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleModeSwitch('egp')}
-                  className="py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: targetConfig.mode === 'egp' ? t.good : 'transparent',
-                    color: targetConfig.mode === 'egp' ? '#FDFBF7' : t.textSecondary
-                  }}
-                >
-                  💰 {isEn ? 'EGP' : 'بالفلوس (ج)'}
-                </button>
-              </div>
+              <select
+                value={targetConfig.mode}
+                onChange={(e) => handleModeSwitch(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl border font-black cursor-pointer focus:outline-none"
+                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+              >
+                <option value="points">⭐ {isEn ? 'Points (pts)' : 'بالنقاط (Points)'}</option>
+                <option value="egp">💰 {isEn ? 'Revenue (EGP)' : 'بالفلوس (جنيه EGP)'}</option>
+              </select>
             </div>
 
             {/* Working Days per Cycle */}
@@ -1349,30 +1340,15 @@ export default function TargetPacingPanel({
             </div>
 
             <div className="flex items-center gap-2">
-              <div className="p-1 rounded-xl border flex items-center gap-1" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-                <button
-                  type="button"
-                  onClick={() => setChartFocus('lagging')}
-                  className="px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: chartFocus === 'lagging' ? t.berry : 'transparent',
-                    color: chartFocus === 'lagging' ? '#FDFBF7' : t.textSecondary
-                  }}
-                >
-                  🔴 {isEn ? 'Lagging (15)' : 'الأكثر تأخيراً (15)'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setChartFocus('leading')}
-                  className="px-3 py-1 rounded-lg text-[11px] font-extrabold cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: chartFocus === 'leading' ? t.good : 'transparent',
-                    color: chartFocus === 'leading' ? '#FDFBF7' : t.textSecondary
-                  }}
-                >
-                  🟢 {isEn ? 'Leaders (15)' : 'الأعلى تحقيقاً (15)'}
-                </button>
-              </div>
+              <select
+                value={chartFocus}
+                onChange={(e) => setChartFocus(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+              >
+                <option value="lagging">🔴 {isEn ? 'Most Behind Pace (15)' : 'الأكثر تأخيراً عن المسار (15)'}</option>
+                <option value="leading">🟢 {isEn ? 'Top Pacing Leaders (15)' : 'الأعلى تحقيقاً للمسار (15)'}</option>
+              </select>
               <button
                 type="button"
                 onClick={() => setShowVisualChart(false)}
@@ -1450,6 +1426,19 @@ export default function TargetPacingPanel({
                 ? `Target Pacing & Gap Diagnostics (${displayedRows.length})`
                 : `جدول متابعة التارجت وتحليل أسباب التأخير (${displayedRows.length})`}
             </h3>
+
+            {/* Status Filter Dropdown */}
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+              style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+            >
+              <option value="all">{isEn ? `All Statuses (${visibleCounts.total})` : `كل الحالات (${visibleCounts.total})`}</option>
+              <option value="coaching">{isEn ? `🔴 Coaching Priority (${visibleCounts.coaching})` : `🔴 أولوية كوتشينج (${visibleCounts.coaching})`}</option>
+              <option value="follow_up">{isEn ? `🟡 Needs Follow-up (${visibleCounts.followUp})` : `🟡 يحتاج متابعة (${visibleCounts.followUp})`}</option>
+              <option value="on_track">{isEn ? `🟢 On Track (${visibleCounts.onTrack})` : `🟢 على المسار (${visibleCounts.onTrack})`}</option>
+            </select>
 
             {/* Independent Sort Control */}
             <select

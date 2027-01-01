@@ -1297,10 +1297,9 @@ function App() {
                   </div>
                 )}
 
-                {/* 2. New vs Renewal Segmented Control */}
+                {/* 2. New vs Renewal Dropdown */}
                 <div
-                  className="p-1 rounded-xl border flex items-center gap-1"
-                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}
+                  className="flex items-center gap-1.5"
                   {...tipProps(
                     isEn ? 'Student Type Filter (New vs Renewal)' : 'فلتر نوع الطالب (New vs Renewal)',
                     isEn
@@ -1311,36 +1310,47 @@ function App() {
                       : 'New = أول دفع للطالب تاريخياً داخل الفترة • Renewal = طالب دفع قبل بداية الفترة وجدد'
                   )}
                 >
-                  {[
-                    { id: 'all', label: isEn ? 'All' : 'الكل', count: periodSummary?.all_matched_total_students || 0, bg: t.accent },
-                    { id: 'new', label: isEn ? '🟢 New' : '🟢 جديد (New)', count: periodSummary?.all_matched_new_students || 0, bg: t.good },
-                    { id: 'renewal', label: isEn ? '🔵 Renewal' : '🔵 تجديد', count: periodSummary?.all_matched_renewal_students || 0, bg: t.teal }
-                  ].map((opt) => {
-                    const active = studentTypeFilter === opt.id;
-                    return (
-                      <button
-                        key={opt.id}
-                        type="button"
-                        onClick={() => setStudentTypeFilter(opt.id)}
-                        className="px-3 py-1.5 rounded-lg text-xs font-extrabold transition-all cursor-pointer flex items-center gap-1.5"
-                        style={{
-                          backgroundColor: active ? opt.bg : 'transparent',
-                          color: active ? '#FDFBF7' : t.textSecondary
-                        }}
-                      >
-                        <span>{opt.label}</span>
-                        <span
-                          className="text-[10px] px-1.5 py-0.2 rounded-md tabular-nums"
-                          style={{
-                            backgroundColor: active ? 'rgba(255,255,255,0.2)' : t.cardBg,
-                            color: active ? '#FFFFFF' : t.textMuted
-                          }}
-                        >
-                          {opt.count.toLocaleString()}
-                        </span>
-                      </button>
-                    );
-                  })}
+                  <select
+                    value={studentTypeFilter}
+                    onChange={(e) => setStudentTypeFilter(e.target.value)}
+                    className="px-3 py-2 rounded-xl border text-xs font-extrabold focus:outline-none cursor-pointer"
+                    style={{
+                      backgroundColor:
+                        studentTypeFilter === 'new'
+                          ? t.goodSoft
+                          : studentTypeFilter === 'renewal'
+                          ? t.tealSoft
+                          : t.inputBg,
+                      borderColor:
+                        studentTypeFilter === 'new'
+                          ? t.good
+                          : studentTypeFilter === 'renewal'
+                          ? t.teal
+                          : t.cardBorder,
+                      color:
+                        studentTypeFilter === 'new'
+                          ? t.good
+                          : studentTypeFilter === 'renewal'
+                          ? t.teal
+                          : t.textPrimary
+                    }}
+                  >
+                    <option value="all">
+                      {isEn
+                        ? `👥 All Students (${(periodSummary?.all_matched_total_students || 0).toLocaleString()})`
+                        : `👥 كل الطلاب (${(periodSummary?.all_matched_total_students || 0).toLocaleString()})`}
+                    </option>
+                    <option value="new">
+                      {isEn
+                        ? `🟢 New Only (${(periodSummary?.all_matched_new_students || 0).toLocaleString()})`
+                        : `🟢 جديد فقط New (${(periodSummary?.all_matched_new_students || 0).toLocaleString()})`}
+                    </option>
+                    <option value="renewal">
+                      {isEn
+                        ? `🔵 Renewal Only (${(periodSummary?.all_matched_renewal_students || 0).toLocaleString()})`
+                        : `🔵 تجديد فقط Renewal (${(periodSummary?.all_matched_renewal_students || 0).toLocaleString()})`}
+                    </option>
+                  </select>
                 </div>
 
                 {/* 3. Teams Dropdown + Manage Modal Trigger */}
@@ -1981,112 +1991,93 @@ function App() {
                   style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, boxShadow: t.shadow }}
                 >
                   {/* Table Toolbar */}
-                  <div className="p-4 md:px-5 border-b space-y-2.5" style={{ borderColor: t.cardBorder }}>
-                    <div className="flex flex-wrap items-center justify-between gap-3">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-base font-black" style={{ color: t.textPrimary }}>
-                          {isEn
-                            ? `Sales Reps Leaderboard (${tableRowsToRender.length})`
-                            : `ترتيب موظفي السيلز (${tableRowsToRender.length})`}
-                        </h2>
-                        <div className="flex flex-wrap items-center gap-1">
-                          {[
-                            { id: 'revenue', label: isEn ? '💰 Target' : '💰 التارجت', bg: t.accent },
-                            { id: 'pacing', label: isEn ? '🎯 Pacing %' : '🎯 نسبة التحقيق %', bg: t.plum },
-                            { id: 'new_students', label: isEn ? '🟢 Most New' : '🟢 الأكثر New', bg: t.good },
-                            { id: 'renewal_students', label: isEn ? '🔵 Most Renewal' : '🔵 الأكثر Renewal', bg: t.teal }
-                          ].map((s) => {
-                            const active = tableSortBy === s.id;
-                            return (
-                              <button
-                                key={s.id}
-                                onClick={() => setTableSortBy(s.id)}
-                                className="px-2.5 py-1 rounded-lg text-[11px] font-extrabold border cursor-pointer transition-all"
-                                style={{
-                                  backgroundColor: active ? s.bg : t.inputBg,
-                                  borderColor: active ? s.bg : t.cardBorder,
-                                  color: active ? '#FDFBF7' : t.textSecondary
-                                }}
-                              >
-                                {s.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </div>
+                  <div className="p-4 md:px-5 border-b flex flex-wrap items-center justify-between gap-3" style={{ borderColor: t.cardBorder }}>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h2 className="text-base font-black" style={{ color: t.textPrimary }}>
+                        {isEn
+                          ? `Sales Reps Leaderboard (${tableRowsToRender.length})`
+                          : `ترتيب موظفي السيلز (${tableRowsToRender.length})`}
+                      </h2>
 
-                      <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
-                        <div className="relative flex-1 md:w-60">
-                          <Search
-                            size={15}
-                            className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
-                            style={{ color: t.textMuted }}
-                          />
-                          <input
-                            type="text"
-                            placeholder={isEn ? 'Search rep, ID, or coordinator...' : 'ابحث بالاسم أو الكود أو الكوردينيتور...'}
-                            value={searchQuery}
-                            onChange={(e) => setSearchQuery(e.target.value)}
-                            className={`w-full ${isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'} py-2 rounded-xl border text-xs font-semibold focus:outline-none`}
-                            style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
-                          />
-                        </div>
-
-                        <button
-                          onClick={() => setShowChart((v) => !v)}
-                          className="px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                          style={{
-                            backgroundColor: showChart ? t.accentSoft : t.inputBg,
-                            borderColor: showChart ? t.accent : t.cardBorder,
-                            color: showChart ? t.accent : t.textSecondary
-                          }}
+                      {/* Roster Filter Dropdown */}
+                      {dbSummary?.has_emp_directory && (
+                        <select
+                          value={rosterFilter}
+                          onChange={(e) => setRosterFilter(e.target.value)}
+                          className="px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                          style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
                         >
-                          <BarChart3 size={14} />
-                          <span>{isEn ? 'Chart' : 'الرسم البياني'}</span>
-                        </button>
+                          <option value="active_sales">
+                            {isEn ? `✅ Active Sales Only (${rosterCounts.activeSales})` : `✅ سيلز نشطين فقط (${rosterCounts.activeSales})`}
+                          </option>
+                          <option value="non_sales">
+                            {isEn ? `🧭 Coord / Data / Admin (${rosterCounts.nonSales})` : `🧭 كوردينيتورز / داتا / أدمن (${rosterCounts.nonSales})`}
+                          </option>
+                          <option value="inactive">
+                            {isEn ? `🚫 Inactive / Left (${rosterCounts.inactive})` : `🚫 غير نشطين / مشوا (${rosterCounts.inactive})`}
+                          </option>
+                          <option value="all">
+                            {isEn ? `🌐 Everyone (${rosterCounts.total})` : `🌐 الكل (${rosterCounts.total})`}
+                          </option>
+                        </select>
+                      )}
 
-                        <button
-                          onClick={() => exportRowsToExcel(filteredData, 'Sales_Team_Performance', 'All Sales Agents')}
-                          className="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
-                          style={{ backgroundColor: t.good, color: '#FDFBF7' }}
-                        >
-                          <Download size={14} />
-                          <span>Excel</span>
-                        </button>
-                      </div>
+                      {/* Leaderboard Sort Dropdown */}
+                      <select
+                        value={tableSortBy}
+                        onChange={(e) => setTableSortBy(e.target.value)}
+                        className="px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                        style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                      >
+                        <option value="revenue">{isEn ? 'Sort: 💰 Revenue (Target)' : 'ترتيب: 💰 الإيراد (التارجت)'}</option>
+                        <option value="pacing">{isEn ? 'Sort: 🎯 Pacing %' : 'ترتيب: 🎯 نسبة التحقيق %'}</option>
+                        <option value="points">{isEn ? 'Sort: ⭐ Points' : 'ترتيب: ⭐ النقاط'}</option>
+                        <option value="new_students">{isEn ? 'Sort: 🟢 Most New Students' : 'ترتيب: 🟢 الأكثر طلاب New'}</option>
+                        <option value="renewal_students">{isEn ? 'Sort: 🔵 Most Renewal' : 'ترتيب: 🔵 الأكثر Renewal'}</option>
+                        <option value="orders">{isEn ? 'Sort: 📦 Most Orders' : 'ترتيب: 📦 أكثر أوردرات'}</option>
+                        <option value="conv">{isEn ? 'Sort: 📈 Conversion Rate %' : 'ترتيب: 📈 أعلى تحويل CR%'}</option>
+                      </select>
                     </div>
 
-                    {/* Active Sales vs Coordinators/Data vs Inactive Roster Pills (from PostgreSQL Directory) */}
-                    {dbSummary?.has_emp_directory && (
-                      <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t text-[11px]" style={{ borderColor: t.cardBorder }}>
-                        <span className="font-extrabold" style={{ color: t.textMuted }}>
-                          {isEn ? 'Roster:' : 'تصفية الفريق:'}
-                        </span>
-                        {[
-                          { id: 'active_sales', label: isEn ? `✅ Active Sales (${rosterCounts.activeSales})` : `✅ سيلز نشطين فقط (${rosterCounts.activeSales})`, color: t.good },
-                          { id: 'non_sales', label: isEn ? `🧭 Coord / Data / Admin (${rosterCounts.nonSales})` : `🧭 كوردينيتورز / داتا / أدمن (${rosterCounts.nonSales})`, color: t.teal },
-                          { id: 'inactive', label: isEn ? `🚫 Inactive / Left (${rosterCounts.inactive})` : `🚫 غير نشطين / مشوا (${rosterCounts.inactive})`, color: t.berry },
-                          { id: 'all', label: isEn ? `🌐 Everyone (${rosterCounts.total})` : `🌐 الكل (${rosterCounts.total})`, color: t.accent }
-                        ].map((rf) => {
-                          const act = rosterFilter === rf.id;
-                          return (
-                            <button
-                              key={rf.id}
-                              type="button"
-                              onClick={() => setRosterFilter(rf.id)}
-                              className="px-2.5 py-1 rounded-xl border font-extrabold cursor-pointer transition-all"
-                              style={{
-                                backgroundColor: act ? rf.color : t.inputBg,
-                                borderColor: act ? rf.color : t.cardBorder,
-                                color: act ? '#FDFBF7' : t.textSecondary
-                              }}
-                            >
-                              {rf.label}
-                            </button>
-                          );
-                        })}
+                    <div className="flex flex-wrap items-center gap-2 w-full md:w-auto">
+                      <div className="relative flex-1 md:w-56">
+                        <Search
+                          size={15}
+                          className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
+                          style={{ color: t.textMuted }}
+                        />
+                        <input
+                          type="text"
+                          placeholder={isEn ? 'Search rep, ID, or coordinator...' : 'ابحث بالاسم أو الكود أو الكوردينيتور...'}
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          className={`w-full ${isEn ? 'pl-9 pr-3' : 'pr-9 pl-3'} py-2 rounded-xl border text-xs font-semibold focus:outline-none`}
+                          style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                        />
                       </div>
-                    )}
+
+                      <button
+                        onClick={() => setShowChart((v) => !v)}
+                        className="px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                        style={{
+                          backgroundColor: showChart ? t.accentSoft : t.inputBg,
+                          borderColor: showChart ? t.accent : t.cardBorder,
+                          color: showChart ? t.accent : t.textSecondary
+                        }}
+                      >
+                        <BarChart3 size={14} />
+                        <span>{isEn ? 'Chart' : 'الرسم البياني'}</span>
+                      </button>
+
+                      <button
+                        onClick={() => exportRowsToExcel(filteredData, 'Sales_Team_Performance', 'All Sales Agents')}
+                        className="px-3.5 py-2 rounded-xl text-xs font-extrabold flex items-center gap-1.5 cursor-pointer"
+                        style={{ backgroundColor: t.good, color: '#FDFBF7' }}
+                      >
+                        <Download size={14} />
+                        <span>Excel</span>
+                      </button>
+                    </div>
                   </div>
 
                   {/* Clean Table */}
@@ -2440,30 +2431,19 @@ function App() {
                         </p>
                       </div>
 
-                      <div className="p-1 rounded-xl border flex items-center gap-1" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
-                        <button
-                          type="button"
-                          onClick={() => setChartViewMode('student_type')}
-                          className="px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer"
-                          style={{
-                            backgroundColor: chartViewMode === 'student_type' ? t.good : 'transparent',
-                            color: chartViewMode === 'student_type' ? '#FDFBF7' : t.textSecondary
-                          }}
-                        >
-                          🟢 New vs 🔵 Renewal
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setChartViewMode('channel')}
-                          className="px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer"
-                          style={{
-                            backgroundColor: chartViewMode === 'channel' ? t.accent : 'transparent',
-                            color: chartViewMode === 'channel' ? '#FDFBF7' : t.textSecondary
-                          }}
-                        >
-                          {isEn ? 'Fawry vs Vodafone' : 'فوري vs فودافون'}
-                        </button>
-                      </div>
+                      <select
+                        value={chartViewMode}
+                        onChange={(e) => setChartViewMode(e.target.value)}
+                        className="px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                        style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                      >
+                        <option value="student_type">
+                          {isEn ? '🟢 New vs 🔵 Renewal Revenue' : '🟢 إيراد جديد (New) vs 🔵 تجديد (Renewal)'}
+                        </option>
+                        <option value="channel">
+                          {isEn ? '💳 Fawry vs Vodafone Cash' : '💳 إيراد فوري vs فودافون كاش'}
+                        </option>
+                      </select>
                     </div>
 
                     <div className="h-72 w-full" dir="ltr">

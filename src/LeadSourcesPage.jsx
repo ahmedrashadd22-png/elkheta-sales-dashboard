@@ -25,6 +25,7 @@ export default function LeadSourcesPage({ cloudDb, t, lang = 'ar' }) {
   // Default dynamically to the latest available Business Cycle (21st -> 20th)
   const [startDate, setStartDate] = useState('2026-11-21');
   const [endDate, setEndDate] = useState('2026-12-20');
+  const [customDateMode, setCustomDateMode] = useState(false);
   const didAutoInitCycle = useRef(false);
   const [viewMode, setViewMode] = useState('unified'); // 'unified' (11 groups) | 'raw' (27 raw sources)
   const [categoryFilter, setCategoryFilter] = useState('all'); // 'all' | 'distributed' | 'self_coded'
@@ -467,84 +468,102 @@ export default function LeadSourcesPage({ cloudDb, t, lang = 'ar' }) {
           </div>
         </div>
 
-        {/* Bottom Row: Clean Single-Row Business Month Selector Pills + Custom Date */}
-        <div
-          className="pt-4 border-t flex flex-col xl:flex-row xl:items-center justify-between gap-3"
-          style={{ borderColor: t.cardBorder }}
-        >
-          <div className="flex flex-wrap items-center gap-2">
-            <span className={`text-xs font-extrabold flex items-center gap-1.5 ${isEn ? 'mr-1' : 'ml-1'}`} style={{ color: t.textSecondary }}>
-              <Calendar size={16} style={{ color: t.accent }} />
-              <span>{isEn ? 'Month:' : 'اختر الشهر:'}</span>
-            </span>
+        {/* Bottom Row: Clean Business Month Dropdown (+ Custom Dates only when chosen) */}
+        {(() => {
+          const matchedCycle = businessCycles.find((c) => c.startDate === startDate && c.endDate === endDate);
+          const periodSelectVal = customDateMode
+            ? 'custom'
+            : !startDate && !endDate
+            ? 'all'
+            : matchedCycle
+            ? matchedCycle.id
+            : 'custom';
 
-            {businessCycles.map((cyc, idx) => {
-              const isSelected = startDate === cyc.startDate && endDate === cyc.endDate;
-              return (
-                <button
-                  key={cyc.id}
-                  type="button"
-                  onClick={() => {
-                    setStartDate(cyc.startDate);
-                    setEndDate(cyc.endDate);
-                  }}
-                  className="px-4 py-2 rounded-xl text-xs md:text-sm font-extrabold border transition-all cursor-pointer flex items-center gap-2"
-                  style={{
-                    backgroundColor: isSelected ? t.accent : t.inputBg,
-                    borderColor: isSelected ? t.accent : t.cardBorder,
-                    color: isSelected ? '#FCF9F6' : t.textPrimary
-                  }}
-                >
-                  <span>{idx === 0 ? `🔥 ${formatCycleLabel(cyc, lang, true)}` : formatCycleLabel(cyc, lang, false)}</span>
-                  <span
-                    className="px-2 py-0.5 rounded-lg text-[11px] font-bold"
-                    style={{
-                      backgroundColor: isSelected ? 'rgba(255,255,255,0.2)' : t.cardBg,
-                      color: isSelected ? '#FFFFFF' : t.textSecondary
-                    }}
-                  >
-                    {cyc.totalStudents.toLocaleString()} {isEn ? 'students' : 'طالب'}
+          const handleCycleDropdown = (val) => {
+            if (val === 'all') {
+              setCustomDateMode(false);
+              setStartDate('');
+              setEndDate('');
+            } else if (val === 'custom') {
+              setCustomDateMode(true);
+            } else {
+              const found = businessCycles.find((c) => c.id === val);
+              if (found) {
+                setCustomDateMode(false);
+                setStartDate(found.startDate);
+                setEndDate(found.endDate);
+              }
+            }
+          };
+
+          return (
+            <div
+              className="pt-4 border-t flex flex-wrap items-center justify-between gap-3"
+              style={{ borderColor: t.cardBorder }}
+            >
+              <div className="flex flex-wrap items-center gap-3">
+                <div className="flex items-center gap-2 min-w-[270px]">
+                  <Calendar size={16} style={{ color: t.accent }} className="shrink-0" />
+                  <span className="text-xs font-extrabold shrink-0" style={{ color: t.textSecondary }}>
+                    {isEn ? 'Month:' : 'اختر الشهر:'}
                   </span>
-                </button>
-              );
-            })}
-          </div>
+                  <select
+                    value={periodSelectVal}
+                    onChange={(e) => handleCycleDropdown(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border text-xs md:text-sm font-extrabold cursor-pointer focus:outline-none"
+                    style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                  >
+                    {businessCycles.map((cyc, idx) => (
+                      <option key={cyc.id} value={cyc.id}>
+                        {idx === 0 ? `🔥 ${formatCycleLabel(cyc, lang, true)}` : formatCycleLabel(cyc, lang, false)} — {cyc.totalStudents.toLocaleString()} {isEn ? 'students' : 'طالب'}
+                      </option>
+                    ))}
+                    <option value="all">{isEn ? '🌐 All Time (Full Sheet)' : '🌐 كل الفترات (الشيت كامل)'}</option>
+                    <option value="custom">{isEn ? '📅 Custom date range...' : '📅 فترة مخصصة (تحديد تاريخين)...'}</option>
+                  </select>
+                </div>
 
-          {/* Compact Custom Date Range */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold" style={{ color: t.textMuted }}>{isEn ? 'Custom:' : 'فترة مخصصة:'}</span>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="rounded-xl px-2.5 py-1.5 border font-bold"
-              style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
-            />
-            <span style={{ color: t.textMuted }}>{isEn ? '→' : '⬅️'}</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="rounded-xl px-2.5 py-1.5 border font-bold"
-              style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
-            />
-            {businessCycles?.[0] &&
-              (startDate !== businessCycles[0].startDate || endDate !== businessCycles[0].endDate) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setStartDate(businessCycles[0].startDate);
-                    setEndDate(businessCycles[0].endDate);
-                  }}
-                  className="px-2.5 py-1.5 rounded-xl font-bold border flex items-center gap-1 cursor-pointer"
-                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.accent }}
-                >
-                  <RotateCcw size={13} />
-                  <span>{isEn ? 'Latest' : 'الأحدث'}</span>
-                </button>
-              )}
-          </div>
-        </div>
+                {periodSelectVal === 'custom' && (
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-bold" style={{ color: t.textMuted }}>{isEn ? 'From:' : 'من:'}</span>
+                    <input
+                      type="date"
+                      value={startDate}
+                      onChange={(e) => setStartDate(e.target.value)}
+                      className="rounded-xl px-2.5 py-1.5 border font-bold"
+                      style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                    />
+                    <span style={{ color: t.textMuted }}>{isEn ? '→' : '⬅️'}</span>
+                    <input
+                      type="date"
+                      value={endDate}
+                      onChange={(e) => setEndDate(e.target.value)}
+                      className="rounded-xl px-2.5 py-1.5 border font-bold"
+                      style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                    />
+                  </div>
+                )}
+              </div>
+
+              {businessCycles?.[0] &&
+                (startDate !== businessCycles[0].startDate || endDate !== businessCycles[0].endDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCustomDateMode(false);
+                      setStartDate(businessCycles[0].startDate);
+                      setEndDate(businessCycles[0].endDate);
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-extrabold border flex items-center gap-1.5 cursor-pointer"
+                    style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.accent }}
+                  >
+                    <RotateCcw size={13} />
+                    <span>{isEn ? 'Latest Month' : 'رجوع لأحدث شهر'}</span>
+                  </button>
+                )}
+            </div>
+          );
+        })()}
       </section>
 
       {/* =================================================================== */}
@@ -851,107 +870,66 @@ export default function LeadSourcesPage({ cloudDb, t, lang = 'ar' }) {
                 className="w-24 px-2 py-1 rounded-lg text-sm font-extrabold text-center border focus:outline-none"
                 style={{ backgroundColor: t.inputBg, borderColor: t.accent, color: t.accent }}
               />
-              {[500, 1000, 2000, 5000].map((preset) => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setTargetNewStudents(preset)}
-                  className="px-2.5 py-1 rounded-lg text-xs font-extrabold cursor-pointer border transition-all"
-                  style={{
-                    backgroundColor: Number(targetNewStudents) === preset ? t.accent : t.inputBg,
-                    borderColor: Number(targetNewStudents) === preset ? t.accent : t.cardBorder,
-                    color: Number(targetNewStudents) === preset ? '#FCF9F6' : t.textSecondary
-                  }}
-                >
-                  {preset.toLocaleString()}
-                </button>
-              ))}
+              <select
+                value={[500, 1000, 2000, 5000].includes(Number(targetNewStudents)) ? String(targetNewStudents) : 'custom'}
+                onChange={(e) => {
+                  if (e.target.value !== 'custom') setTargetNewStudents(Number(e.target.value));
+                }}
+                className="px-2.5 py-1 rounded-lg text-xs font-extrabold border cursor-pointer focus:outline-none"
+                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+              >
+                <option value="500">{isEn ? '500 students' : '500 طالب'}</option>
+                <option value="1000">{isEn ? '1,000 students' : '1,000 طالب'}</option>
+                <option value="2000">{isEn ? '2,000 students' : '2,000 طالب'}</option>
+                <option value="5000">{isEn ? '5,000 students' : '5,000 طالب'}</option>
+                <option value="custom">{isEn ? 'Custom...' : 'رقم مخصص...'}</option>
+              </select>
             </div>
 
-            <div className="flex items-center gap-1 p-1 rounded-xl border" style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder }}>
-              <button
-                type="button"
-                onClick={() => setCrBasis('overall')}
-                className="px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-all"
-                style={{
-                  backgroundColor: crBasis === 'overall' ? t.good : 'transparent',
-                  color: crBasis === 'overall' ? '#FCF9F6' : t.textSecondary
-                }}
-              >
-                {isEn ? 'Overall Source CR' : 'على CR السورس العام'}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCrBasis('cohort')}
-                className="px-3 py-1 rounded-lg text-xs font-extrabold cursor-pointer transition-all"
-                style={{
-                  backgroundColor: crBasis === 'cohort' ? t.accent : 'transparent',
-                  color: crBasis === 'cohort' ? '#FCF9F6' : t.textSecondary
-                }}
-              >
-                {isEn ? 'Monthly Cohort CR' : 'على CR دفعة الشهر'}
-              </button>
-            </div>
+            <select
+              value={crBasis}
+              onChange={(e) => setCrBasis(e.target.value)}
+              className="px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+              style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.textPrimary }}
+            >
+              <option value="overall">{isEn ? '📐 Basis: Overall Source CR%' : '📐 الحساب: على CR السورس العام'}</option>
+              <option value="cohort">{isEn ? '📐 Basis: Monthly Cohort CR%' : '📐 الحساب: على CR دفعة الشهر'}</option>
+            </select>
           </div>
         </div>
 
-        {/* Table Toolbar: View Mode Toggle (11 Unified vs 27 Raw) + Filters */}
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        {/* Table Toolbar: Clean Dropdowns (View Mode + Category + Sort + Search) */}
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              onClick={() => setViewMode('unified')}
-              className="px-4 py-2.5 rounded-xl text-xs md:text-sm font-extrabold border flex items-center gap-2 cursor-pointer transition-all"
-              style={{
-                backgroundColor: viewMode === 'unified' ? t.accent : t.inputBg,
-                borderColor: viewMode === 'unified' ? t.accent : t.cardBorder,
-                color: viewMode === 'unified' ? '#FCF9F6' : t.textPrimary
-              }}
+            <select
+              value={viewMode}
+              onChange={(e) => setViewMode(e.target.value)}
+              className="px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer focus:outline-none"
+              style={{ backgroundColor: t.inputBg, borderColor: t.accent, color: t.textPrimary }}
             >
-              <Layers size={16} />
-              <span>{isEn ? `Unified Sources (${unifiedSources.length})` : `السورسات الموحدة (${unifiedSources.length} سورس)`}</span>
-            </button>
+              <option value="unified">
+                {isEn ? `📚 Unified Sources (${unifiedSources.length})` : `📚 السورسات الموحدة (${unifiedSources.length} سورس)`}
+              </option>
+              <option value="raw">
+                {isEn ? `🌳 All Raw Sources (${rawSources.length})` : `🌳 كل السورسات الأصلية (${rawSources.length} سورس فرعي)`}
+              </option>
+            </select>
 
-            <button
-              type="button"
-              onClick={() => setViewMode('raw')}
-              className="px-4 py-2.5 rounded-xl text-xs md:text-sm font-extrabold border flex items-center gap-2 cursor-pointer transition-all"
-              style={{
-                backgroundColor: viewMode === 'raw' ? t.accent : t.inputBg,
-                borderColor: viewMode === 'raw' ? t.accent : t.cardBorder,
-                color: viewMode === 'raw' ? '#FCF9F6' : t.textPrimary
-              }}
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer focus:outline-none"
+              style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
             >
-              <ListTree size={16} />
-              <span>{isEn ? `All Raw Sources (${rawSources.length})` : `كل السورسات الأصلية (${rawSources.length} سورس فرعي)`}</span>
-            </button>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {[
-              { id: 'all', label: isEn ? 'All' : 'الكل' },
-              { id: 'distributed', label: isEn ? '📦 Distributed Data' : '📦 داتا موزعة' },
-              { id: 'self_coded', label: isEn ? '✍️ Self-Coded Sales' : '✍️ تكويد سيلز' }
-            ].map((cf) => (
-              <button
-                key={cf.id}
-                type="button"
-                onClick={() => setCategoryFilter(cf.id)}
-                className="px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer"
-                style={{
-                  backgroundColor: categoryFilter === cf.id ? t.appliedBg : t.inputBg,
-                  borderColor: categoryFilter === cf.id ? t.accent : t.cardBorder,
-                  color: categoryFilter === cf.id ? t.accent : t.textSecondary
-                }}
-              >
-                {cf.label}
-              </button>
-            ))}
+              <option value="all">{isEn ? '🌐 All Source Types' : '🌐 كل أنواع السورسات'}</option>
+              <option value="distributed">{isEn ? '📦 Distributed Data Only' : '📦 داتا موزعة فقط'}</option>
+              <option value="self_coded">{isEn ? '✍️ Self-Coded Sales Only' : '✍️ تكويد سيلز فقط'}</option>
+            </select>
 
             <select
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value)}
-              className="px-3 py-1.5 rounded-xl text-xs font-extrabold border focus:outline-none"
+              className="px-3 py-2 rounded-xl text-xs font-extrabold border cursor-pointer focus:outline-none"
               style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
             >
               <option value="periodNewStudents">{isEn ? 'Sort: Most New Students' : 'ترتيب بـ: أكتر طلاب New'}</option>
@@ -959,18 +937,18 @@ export default function LeadSourcesPage({ cloudDb, t, lang = 'ar' }) {
               <option value="totalLeads">{isEn ? 'Sort: Most Leads' : 'ترتيب بـ: أكبر عدد ليدز'}</option>
               <option value="overallAOV">{isEn ? 'Sort: Highest AOV' : 'ترتيب بـ: أعلى متوسط أوردر'}</option>
             </select>
+          </div>
 
-            <div className="relative">
-              <Search size={14} className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`} style={{ color: t.textMuted }} />
-              <input
-                type="text"
-                placeholder={isEn ? 'Search source...' : 'ابحث عن سورس...'}
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className={`${isEn ? 'pl-8 pr-3' : 'pr-8 pl-3'} py-1.5 rounded-xl text-xs border focus:outline-none w-40`}
-                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
-              />
-            </div>
+          <div className="relative">
+            <Search size={14} className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`} style={{ color: t.textMuted }} />
+            <input
+              type="text"
+              placeholder={isEn ? 'Search source...' : 'ابحث عن سورس...'}
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className={`${isEn ? 'pl-8 pr-3' : 'pr-8 pl-3'} py-2 rounded-xl text-xs border focus:outline-none w-52`}
+              style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+            />
           </div>
         </div>
 

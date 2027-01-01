@@ -44,6 +44,7 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
   const [selectedGrade, setSelectedGrade] = useState('ALL');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
+  const [customDateMode, setCustomDateMode] = useState(false);
   const [activeSubTab, setActiveSubTab] = useState('trends'); // 'trends' | 'affinity' | 'crm' | 'agents' | 'baskets'
   const [showUploadBox, setShowUploadBox] = useState(false);
   const [uploadingIntel, setUploadingIntel] = useState(false);
@@ -1041,6 +1042,12 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
       if (agentSortBy === 'bundleOrders') {
         return (Number(b.bundleOrders) || 0) - (Number(a.bundleOrders) || 0) || (Number(b.bundleRevenue) || 0) - (Number(a.bundleRevenue) || 0);
       }
+      if (agentSortBy === 'arpu') {
+        return (Number(b.arpu) || 0) - (Number(a.arpu) || 0);
+      }
+      if (agentSortBy === 'termPct') {
+        return (Number(b.termPct) || 0) - (Number(a.termPct) || 0) || (Number(b.termOrders) || 0) - (Number(a.termOrders) || 0);
+      }
       return (Number(b.totalRevenue) || 0) - (Number(a.totalRevenue) || 0);
     });
 
@@ -1172,139 +1179,153 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
           </div>
         </div>
 
-        {/* Row 1: Business Month Shortcuts (21st to 20th) + Custom Dates */}
-        <div
-          className="pt-4 border-t flex flex-col xl:flex-row xl:items-center justify-between gap-3"
-          style={{ borderColor: t.cardBorder }}
-        >
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`text-xs font-extrabold ${isEn ? 'mr-1' : 'ml-1'}`} style={{ color: t.textSecondary }}>
-              📅 {isEn ? 'Period:' : 'الفترة الزمنية:'}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setStartDate('');
-                setEndDate('');
-              }}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all"
-              style={{
-                backgroundColor: !startDate && !endDate ? t.accent : t.inputBg,
-                borderColor: !startDate && !endDate ? t.accent : t.cardBorder,
-                color: !startDate && !endDate ? '#FCF9F6' : t.textPrimary
-              }}
-            >
-              {isEn ? 'All Time (Full Sheet)' : 'كل الفترات (الشيت كامل)'}
-            </button>
-            {(() => {
-              const rows = Array.isArray(activeDb?.intel_payments) ? activeDb.intel_payments : [];
-              const cycMap = new Map();
-              for (let i = 0; i < rows.length; i++) {
-                const dt = String(rows[i]?.[6] || '');
-                if (dt.length < 10) continue;
-                const y = parseInt(dt.slice(0, 4), 10);
-                const m = parseInt(dt.slice(5, 7), 10);
-                const d = parseInt(dt.slice(8, 10), 10);
-                if (isNaN(y) || isNaN(m) || isNaN(d)) continue;
-                const sY = d >= 21 ? y : m === 1 ? y - 1 : y;
-                const sM = d >= 21 ? m : m === 1 ? 12 : m - 1;
-                const eY = d >= 21 ? (m === 12 ? y + 1 : y) : y;
-                const eM = d >= 21 ? (m === 12 ? 1 : m + 1) : m;
-                const key = `${eY}-${String(eM).padStart(2, '0')}`;
-                if (!cycMap.has(key)) {
-                  const sMS = String(sM).padStart(2, '0');
-                  const eMS = String(eM).padStart(2, '0');
-                  cycMap.set(key, {
-                    label: isEn ? `Month ${eM} (21/${sMS} → 20/${eMS})` : `شهر ${eM} (21/${sMS} ➔ 20/${eMS})`,
-                    s: `${sY}-${sMS}-21`,
-                    e: `${eY}-${eMS}-20`
-                  });
-                }
+        {/* Clean Single-Row Dropdown Filter Bar: Period + Grade (+ Custom Dates only when chosen) */}
+        {(() => {
+          const rows = Array.isArray(activeDb?.intel_payments) ? activeDb.intel_payments : [];
+          const cycMap = new Map();
+          for (let i = 0; i < rows.length; i++) {
+            const dt = String(rows[i]?.[6] || '');
+            if (dt.length < 10) continue;
+            const y = parseInt(dt.slice(0, 4), 10);
+            const m = parseInt(dt.slice(5, 7), 10);
+            const d = parseInt(dt.slice(8, 10), 10);
+            if (isNaN(y) || isNaN(m) || isNaN(d)) continue;
+            const sY = d >= 21 ? y : m === 1 ? y - 1 : y;
+            const sM = d >= 21 ? m : m === 1 ? 12 : m - 1;
+            const eY = d >= 21 ? (m === 12 ? y + 1 : y) : y;
+            const eM = d >= 21 ? (m === 12 ? 1 : m + 1) : m;
+            const key = `${eY}-${String(eM).padStart(2, '0')}`;
+            if (!cycMap.has(key)) {
+              const sMS = String(sM).padStart(2, '0');
+              const eMS = String(eM).padStart(2, '0');
+              cycMap.set(key, {
+                key,
+                label: isEn ? `Month ${eM} (21/${sMS} → 20/${eMS})` : `شهر ${eM} (21/${sMS} ➔ 20/${eMS})`,
+                s: `${sY}-${sMS}-21`,
+                e: `${eY}-${eMS}-20`
+              });
+            }
+          }
+          const monthOptions =
+            cycMap.size > 0
+              ? Array.from(cycMap.entries())
+                  .sort((a, b) => b[0].localeCompare(a[0]))
+                  .map(([, v]) => v)
+              : [
+                  { key: '2026-12', label: isEn ? 'Month 12 (21/11 → 20/12)' : 'شهر 12 (21/11 ➔ 20/12)', s: '2026-11-21', e: '2026-12-20' },
+                  { key: '2026-11', label: isEn ? 'Month 11 (21/10 → 20/11)' : 'شهر 11 (21/10 ➔ 20/11)', s: '2026-10-21', e: '2026-11-20' }
+                ];
+
+          const periodDropdownValue = customDateMode
+            ? 'custom'
+            : !startDate && !endDate
+            ? 'all'
+            : monthOptions.find((m) => m.s === startDate && m.e === endDate)?.key || 'custom';
+
+          const handlePeriodDropdown = (val) => {
+            if (val === 'all') {
+              setCustomDateMode(false);
+              setStartDate('');
+              setEndDate('');
+            } else if (val === 'custom') {
+              setCustomDateMode(true);
+            } else {
+              const found = monthOptions.find((m) => m.key === val);
+              if (found) {
+                setCustomDateMode(false);
+                setStartDate(found.s);
+                setEndDate(found.e);
               }
-              const list =
-                cycMap.size > 0
-                  ? Array.from(cycMap.entries())
-                      .sort((a, b) => b[0].localeCompare(a[0]))
-                      .map(([, v]) => v)
-                  : [
-                      { label: isEn ? 'Month 12 (21/11 → 20/12)' : 'شهر 12 (21/11 ➔ 20/12)', s: '2026-11-21', e: '2026-12-20' },
-                      { label: isEn ? 'Month 11 (21/10 → 20/11)' : 'شهر 11 (21/10 ➔ 20/11)', s: '2026-10-21', e: '2026-11-20' }
-                    ];
-              return list;
-            })().map((m) => {
-              const activeM = startDate === m.s && endDate === m.e;
-              return (
+            }
+          };
+
+          return (
+            <div
+              className="pt-4 border-t flex flex-wrap items-center gap-3"
+              style={{ borderColor: t.cardBorder }}
+            >
+              {/* Period Dropdown */}
+              <div className="flex items-center gap-2 min-w-[230px]">
+                <span className="text-xs font-extrabold shrink-0" style={{ color: t.textSecondary }}>
+                  📅 {isEn ? 'Period:' : 'الفترة:'}
+                </span>
+                <select
+                  value={periodDropdownValue}
+                  onChange={(e) => handlePeriodDropdown(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                >
+                  <option value="all">{isEn ? '🌐 All Time (Full Sheet)' : '🌐 كل الفترات (الشيت كامل)'}</option>
+                  {monthOptions.map((m) => (
+                    <option key={m.key} value={m.key}>
+                      🎯 {m.label}
+                    </option>
+                  ))}
+                  <option value="custom">{isEn ? '📅 Custom date range...' : '📅 فترة مخصصة (تحديد تاريخين)...'}</option>
+                </select>
+              </div>
+
+              {/* Custom Dates (only when Custom is selected) */}
+              {periodDropdownValue === 'custom' && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-bold" style={{ color: t.textMuted }}>{isEn ? 'From:' : 'من:'}</span>
+                  <input
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    className="rounded-xl px-2.5 py-1.5 border font-bold"
+                    style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                  />
+                  <span className="font-bold" style={{ color: t.textMuted }}>{isEn ? 'To:' : 'إلى:'}</span>
+                  <input
+                    type="date"
+                    value={endDate}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    className="rounded-xl px-2.5 py-1.5 border font-bold"
+                    style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                  />
+                </div>
+              )}
+
+              {/* Grade Dropdown */}
+              <div className="flex items-center gap-2 min-w-[200px]">
+                <span className="text-xs font-extrabold shrink-0" style={{ color: t.textSecondary }}>
+                  🎓 {isEn ? 'Grade:' : 'السنة:'}
+                </span>
+                <select
+                  value={selectedGrade}
+                  onChange={(e) => setSelectedGrade(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                >
+                  <option value="ALL">{isEn ? '🎓 All Grades' : '🎓 كل السنين الدراسية'}</option>
+                  {['M3', 'M2', 'M1', 'S1', 'S2', 'S3', 'J6', 'J5', 'J4'].map((g) => (
+                    <option key={g} value={g}>
+                      {isEn ? g : GRADE_META[g]?.label || g}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {(startDate || endDate || selectedGrade !== 'ALL') && (
                 <button
-                  key={m.s}
                   type="button"
                   onClick={() => {
-                    setStartDate(m.s);
-                    setEndDate(m.e);
+                    setCustomDateMode(false);
+                    setStartDate('');
+                    setEndDate('');
+                    setSelectedGrade('ALL');
                   }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: activeM ? t.good : t.inputBg,
-                    borderColor: activeM ? t.good : t.cardBorder,
-                    color: activeM ? '#FCF9F6' : t.textPrimary
-                  }}
+                  className="px-3 py-2 rounded-xl border text-xs font-extrabold flex items-center gap-1 cursor-pointer"
+                  style={{ backgroundColor: t.BerrySoft, borderColor: t.berry, color: t.berry }}
                 >
-                  {m.label}
+                  <RotateCcw size={13} />
+                  <span>{isEn ? 'Reset' : 'إعادة ضبط'}</span>
                 </button>
-              );
-            })}
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="font-bold" style={{ color: t.textMuted }}>{isEn ? 'From:' : 'من:'}</span>
-            <input
-              type="date"
-              value={startDate}
-              onChange={(e) => setStartDate(e.target.value)}
-              className="rounded-xl px-2.5 py-1.5 border font-bold"
-              style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
-            />
-            <span className="font-bold" style={{ color: t.textMuted }}>{isEn ? 'To:' : 'إلى:'}</span>
-            <input
-              type="date"
-              value={endDate}
-              onChange={(e) => setEndDate(e.target.value)}
-              className="rounded-xl px-2.5 py-1.5 border font-bold"
-              style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
-            />
-          </div>
-        </div>
-
-        {/* Row 2: Grade Pills */}
-        <div className="pt-3 border-t flex flex-wrap items-center gap-1.5" style={{ borderColor: t.cardBorder }}>
-          <span className={`text-xs font-extrabold ${isEn ? 'mr-1' : 'ml-1'}`} style={{ color: t.textSecondary }}>
-            🎓 {isEn ? 'Grade:' : 'السنة الدراسية:'}
-          </span>
-          <button
-            onClick={() => setSelectedGrade('ALL')}
-            className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all"
-            style={{
-              backgroundColor: selectedGrade === 'ALL' ? t.accent : t.inputBg,
-              borderColor: selectedGrade === 'ALL' ? t.accent : t.cardBorder,
-              color: selectedGrade === 'ALL' ? '#FCF9F6' : t.textPrimary
-            }}
-          >
-            {isEn ? 'All Grades' : 'كل السنين الدراسية'}
-          </button>
-          {['M3', 'M2', 'M1', 'S1', 'S2', 'S3', 'J6', 'J5', 'J4'].map((g) => (
-            <button
-              key={g}
-              onClick={() => setSelectedGrade(g)}
-              className="px-3 py-1.5 rounded-xl text-xs font-bold border cursor-pointer transition-all"
-              style={{
-                backgroundColor: selectedGrade === g ? t.accent : t.inputBg,
-                borderColor: selectedGrade === g ? t.accent : t.cardBorder,
-                color: selectedGrade === g ? '#FCF9F6' : t.textSecondary
-              }}
-            >
-              {isEn ? g : GRADE_META[g]?.label || g}
-            </button>
-          ))}
-        </div>
+              )}
+            </div>
+          );
+        })()}
       </section>
 
       {/* =================================================================== */}
@@ -1762,36 +1783,58 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {/* 2-Itemsets vs 3-Itemsets Toggle */}
-              <div
-                className="p-1 rounded-xl border inline-flex items-center gap-1"
-                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}
+              {/* 2-Itemsets vs 3-Itemsets Dropdown */}
+              <select
+                value={affinityViewMode}
+                onChange={(e) => setAffinityViewMode(e.target.value)}
+                className="px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                style={{ backgroundColor: t.inputBg, borderColor: t.accent, color: t.textPrimary }}
               >
-                <button
-                  type="button"
-                  onClick={() => setAffinityViewMode('pairs')}
-                  className="px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: affinityViewMode === 'pairs' ? t.accent : 'transparent',
-                    color: affinityViewMode === 'pairs' ? '#FCF9F6' : t.textSecondary
-                  }}
-                >
-                  {isEn ? `2-Itemsets (${filteredPairs.length})` : `🔗 ثنائيات (2 مواد) • ${filteredPairs.length}`}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setAffinityViewMode('triples')}
-                  className="px-3 py-1.5 rounded-lg text-xs font-extrabold cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: affinityViewMode === 'triples' ? t.good : 'transparent',
-                    color: affinityViewMode === 'triples' ? '#FCF9F6' : t.textSecondary
-                  }}
-                >
-                  {isEn ? `3-Itemsets (${filteredTriples.length})` : `🧩 ثلاثيات (3 مواد) • ${filteredTriples.length}`}
-                </button>
-              </div>
+                <option value="pairs">
+                  {isEn ? `🔗 2-Itemsets / Pairs (${filteredPairs.length})` : `🔗 ثنائيات المواد (2-Itemsets) • ${filteredPairs.length}`}
+                </option>
+                <option value="triples">
+                  {isEn ? `🧩 3-Itemsets / Triples (${filteredTriples.length})` : `🧩 ثلاثيات المواد (3-Itemsets) • ${filteredTriples.length}`}
+                </option>
+              </select>
 
-              <div className="relative w-full sm:w-64">
+              {/* Track Filter Dropdown */}
+              <select
+                value={affinityTrackFilter}
+                onChange={(e) => setAffinityTrackFilter(e.target.value)}
+                className="px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+              >
+                <option value="ALL">{isEn ? '🧭 All Tracks' : '🧭 كل المسارات (عربي/لغات)'}</option>
+                <option value="AR">{isEn ? 'Arabic (AR)' : 'عربي فقط (AR)'}</option>
+                <option value="EN">{isEn ? 'Languages (EN)' : 'لغات فقط (EN)'}</option>
+                <option value="Shared">{isEn ? 'Shared (AR/EN)' : 'مواد مشتركة (AR/EN)'}</option>
+              </select>
+
+              {/* Grade Filter Dropdown */}
+              <select
+                value={effectiveAffinityGrade}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setAffinityGradeFilter(val);
+                  if (selectedGrade !== 'ALL' && selectedGrade !== val) setSelectedGrade('ALL');
+                }}
+                className="px-3 py-2 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+              >
+                <option value="ALL">
+                  {isEn
+                    ? `🎓 All Grades (${(intel.allSingleStudentCount || 0).toLocaleString()})`
+                    : `🎓 كل السنين (${(intel.allSingleStudentCount || 0).toLocaleString()} سلة)`}
+                </option>
+                {Object.keys(GRADE_META).map((gKey) => (
+                  <option key={gKey} value={gKey}>
+                    {isEn ? gKey : GRADE_META[gKey].label} ({(intel.gradeSingleStudentCounts?.[gKey] || 0).toLocaleString()})
+                  </option>
+                ))}
+              </select>
+
+              <div className="relative w-full sm:w-56">
                 <Search
                   size={15}
                   className={`absolute ${isEn ? 'left-3' : 'right-3'} top-1/2 -translate-y-1/2`}
@@ -1849,77 +1892,6 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
               </span>
             </div>
           )}
-
-          {/* Track Filter Pills (AR / EN / Shared) */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`text-xs font-extrabold ${isEn ? 'mr-1' : 'ml-1'}`} style={{ color: t.textSecondary }}>
-              🧭 {isEn ? 'Track:' : 'المسار:'}
-            </span>
-            {[
-              { id: 'ALL', label: isEn ? 'All Tracks' : 'كل المسارات' },
-              { id: 'AR', label: isEn ? 'Arabic (AR)' : 'عربي (AR)' },
-              { id: 'EN', label: isEn ? 'Languages (EN)' : 'لغات (EN)' },
-              { id: 'Shared', label: isEn ? 'Shared (AR/EN)' : 'مشترك (AR/EN)' }
-            ].map((trOpt) => {
-              const activeTr = affinityTrackFilter === trOpt.id;
-              return (
-                <button
-                  key={trOpt.id}
-                  type="button"
-                  onClick={() => setAffinityTrackFilter(trOpt.id)}
-                  className="px-3 py-1 rounded-xl text-xs font-extrabold border cursor-pointer transition-all"
-                  style={{
-                    backgroundColor: activeTr ? t.teal : t.inputBg,
-                    color: activeTr ? '#FCF9F6' : t.textSecondary,
-                    borderColor: activeTr ? t.teal : t.cardBorder
-                  }}
-                >
-                  {trOpt.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Grade Filter Pills */}
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              onClick={() => {
-                setAffinityGradeFilter('ALL');
-                if (selectedGrade !== 'ALL') setSelectedGrade('ALL');
-              }}
-              className="px-3.5 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer"
-              style={{
-                backgroundColor: effectiveAffinityGrade === 'ALL' ? t.accent : t.inputBg,
-                color: effectiveAffinityGrade === 'ALL' ? '#FFFFFF' : t.textSecondary,
-                borderColor: effectiveAffinityGrade === 'ALL' ? t.accent : t.cardBorder
-              }}
-            >
-              {isEn
-                ? `All Grades (${(intel.allSingleStudentCount || 0).toLocaleString()} single-subj baskets)`
-                : `كل السنين (${(intel.allSingleStudentCount || 0).toLocaleString()} سلة فردية)`}
-            </button>
-            {Object.keys(GRADE_META).map((gKey) => {
-              const gSingleCount = intel.gradeSingleStudentCounts?.[gKey] || 0;
-              const isActive = effectiveAffinityGrade === gKey;
-              return (
-                <button
-                  key={gKey}
-                  onClick={() => {
-                    setAffinityGradeFilter(gKey);
-                    if (selectedGrade !== 'ALL' && selectedGrade !== gKey) setSelectedGrade('ALL');
-                  }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer"
-                  style={{
-                    backgroundColor: isActive ? t.accent : t.inputBg,
-                    color: isActive ? '#FFFFFF' : t.textSecondary,
-                    borderColor: isActive ? t.accent : t.cardBorder
-                  }}
-                >
-                  {isEn ? gKey : GRADE_META[gKey].label} ({gSingleCount.toLocaleString()})
-                </button>
-              );
-            })}
-          </div>
 
           {/* Table: 2-Itemsets OR 3-Itemsets */}
           <div className="overflow-x-auto max-h-[560px] rounded-2xl border" style={{ borderColor: t.cardBorder }}>
@@ -2218,30 +2190,17 @@ export default function ProductIntelligencePage({ cloudDb, theme: t, lang = 'ar'
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setAgentSortBy('totalRevenue')}
-                className="px-3.5 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer"
-                style={{
-                  backgroundColor: agentSortBy === 'totalRevenue' ? t.accent : t.inputBg,
-                  borderColor: agentSortBy === 'totalRevenue' ? t.accent : t.cardBorder,
-                  color: agentSortBy === 'totalRevenue' ? '#FCF9F6' : t.textPrimary
-                }}
+              <select
+                value={agentSortBy}
+                onChange={(e) => setAgentSortBy(e.target.value)}
+                className="px-3 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer focus:outline-none"
+                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
               >
-                💰 ترتيب بالإيراد
-              </button>
-              <button
-                type="button"
-                onClick={() => setAgentSortBy('bundleOrders')}
-                className="px-3.5 py-1.5 rounded-xl border text-xs font-extrabold cursor-pointer"
-                style={{
-                  backgroundColor: agentSortBy === 'bundleOrders' ? t.good : t.inputBg,
-                  borderColor: agentSortBy === 'bundleOrders' ? t.good : t.cardBorder,
-                  color: agentSortBy === 'bundleOrders' ? '#FCF9F6' : t.good
-                }}
-              >
-                📦 الأكثر بيعاً للباقات
-              </button>
+                <option value="totalRevenue">{isEn ? 'Sort: 💰 Total Revenue' : 'ترتيب: 💰 إجمالي الإيراد'}</option>
+                <option value="bundleOrders">{isEn ? 'Sort: 📦 Most Bundles' : 'ترتيب: 📦 الأكثر بيعاً للباقات'}</option>
+                <option value="arpu">{isEn ? 'Sort: 💎 Highest ARPU' : 'ترتيب: 💎 أعلى فاتورة طالب (ARPU)'}</option>
+                <option value="termPct">{isEn ? 'Sort: 📅 Highest Term %' : 'ترتيب: 📅 أعلى نسبة ترم'}</option>
+              </select>
 
               <button
                 type="button"

@@ -376,40 +376,26 @@ export default function AgentNamesModal({
           {/* Existing Dashboard Codes List */}
           <div className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {[
-                  {
-                    id: 'unnamed',
-                    label: isEn ? `Unnamed (${unnamedCount})` : `بدون اسم (${unnamedCount})`,
-                    highlight: unnamedCount > 0 ? t.amber : null
-                  },
-                  {
-                    id: 'all',
-                    label: isEn ? `All Reps (${data.length})` : `كل الموظفين (${data.length})`
-                  },
-                  {
-                    id: 'custom',
-                    label: isEn ? `Custom Names (${customCount})` : `المُعدّل يدوياً (${customCount})`,
-                    highlight: customCount > 0 ? t.teal : null
-                  }
-                ].map((tab) => {
-                  const active = filterTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setFilterTab(tab.id)}
-                      className="px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer transition-all"
-                      style={{
-                        backgroundColor: active ? tab.highlight || t.accent : t.inputBg,
-                        borderColor: active ? tab.highlight || t.accent : t.cardBorder,
-                        color: active ? '#FDFBF7' : t.textSecondary
-                      }}
-                    >
-                      {tab.label}
-                    </button>
-                  );
-                })}
+              <div className="flex items-center gap-1.5">
+                <span className="text-[11px] font-extrabold shrink-0" style={{ color: t.textSecondary }}>
+                  {isEn ? 'Filter:' : 'تصفية:'}
+                </span>
+                <select
+                  value={filterTab}
+                  onChange={(e) => setFilterTab(e.target.value)}
+                  className="px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer focus:outline-none"
+                  style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+                >
+                  <option value="unnamed">
+                    {isEn ? `⚠️ Unnamed (${unnamedCount})` : `⚠️ بدون اسم (${unnamedCount})`}
+                  </option>
+                  <option value="all">
+                    {isEn ? `📋 All Reps (${data.length})` : `📋 كل الموظفين (${data.length})`}
+                  </option>
+                  <option value="custom">
+                    {isEn ? `✏️ Custom Names (${customCount})` : `✏️ المُعدّل يدوياً (${customCount})`}
+                  </option>
+                </select>
               </div>
 
               <div className="relative w-full sm:w-64">

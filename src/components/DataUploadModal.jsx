@@ -172,31 +172,23 @@ export default function DataUploadModal({
               </div>
 
               {/* Append vs Replace Mode */}
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setPaymentMode('replace')}
-                  className="flex-1 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer"
-                  style={{
-                    backgroundColor: paymentMode === 'replace' ? t.accent : t.cardBg,
-                    borderColor: paymentMode === 'replace' ? t.accent : t.cardBorder,
-                    color: paymentMode === 'replace' ? '#FDFBF7' : t.textSecondary
-                  }}
+              <div className="flex items-center gap-2">
+                <label className="text-[11px] font-extrabold shrink-0" style={{ color: t.textSecondary }}>
+                  {isEn ? 'Update Mode:' : 'طريقة التحديث:'}
+                </label>
+                <select
+                  value={paymentMode}
+                  onChange={(e) => setPaymentMode(e.target.value)}
+                  className="flex-1 px-3 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer focus:outline-none"
+                  style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.textPrimary }}
                 >
-                  {isEn ? '🔄 Replace All' : '🔄 استبدال الكل (Replace)'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setPaymentMode('append')}
-                  className="flex-1 py-1.5 rounded-xl text-xs font-extrabold border cursor-pointer"
-                  style={{
-                    backgroundColor: paymentMode === 'append' ? t.good : t.cardBg,
-                    borderColor: paymentMode === 'append' ? t.good : t.cardBorder,
-                    color: paymentMode === 'append' ? '#FDFBF7' : t.textSecondary
-                  }}
-                >
-                  {isEn ? '➕ Append New' : '➕ إضافة للقديم (Append)'}
-                </button>
+                  <option value="replace">
+                    {isEn ? '🔄 Replace All (Full Refresh)' : '🔄 استبدال الكل (Replace)'}
+                  </option>
+                  <option value="append">
+                    {isEn ? '➕ Append New to Existing' : '➕ إضافة للقديم (Append)'}
+                  </option>
+                </select>
               </div>
 
               <label
