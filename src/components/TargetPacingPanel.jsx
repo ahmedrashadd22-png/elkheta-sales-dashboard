@@ -45,6 +45,7 @@ export default function TargetPacingPanel({
   configSaveMsg,
   onInspectAgent,
   onSelectCycle,
+  onOpenUploadModal,
   availableMonths = [],
   startDate,
   endDate,
@@ -79,9 +80,38 @@ export default function TargetPacingPanel({
     autoElapsedWorkingDays,
     paceRatioPct,
     isAllTime,
+    cycleStatus,
+    currentCycle,
+    hasCurrentCycleData,
+    latestUploadedDate,
+    isSimulatedPace,
     monthsCountInPeriod,
     peakMonth
   } = pacing;
+
+  const isLiveCurrent = cycleStatus === 'live_current';
+  const isEmptyCurrent = cycleStatus === 'empty_current';
+  const isCompletedPast = cycleStatus === 'completed_past';
+  const latestWithDataMonth = (availableMonths || []).find((m) => (m.count || 0) > 0) || null;
+
+  // Dynamic honest labels so completed historical cycles NEVER claim "Until Today"!
+  const paceColumnTitle = isLiveCurrent
+    ? isEn ? 'To-Date Pace %' : 'تحقيق اليوم %'
+    : isSimulatedPace
+    ? isEn ? `Sim Pace (D${elapsedWorkingDays}) %` : `محاكاة يوم ${elapsedWorkingDays} %`
+    : isEn ? 'Cycle Attainment %' : 'تحقيق الدورة %';
+
+  const expectedLabelShort = isLiveCurrent
+    ? isEn ? 'Expected To-Date / Rep' : 'المفروض لحد اليوم / سيلز'
+    : isSimulatedPace
+    ? isEn ? `Simulated Target (D${elapsedWorkingDays}/${totalWorkingDays})` : `المتوقع (محاكاة يوم ${elapsedWorkingDays}/${totalWorkingDays})`
+    : isEn ? 'Full Cycle Target / Rep' : 'تارجت الدورة الكامل / سيلز';
+
+  const gaugeSubLabel = isLiveCurrent
+    ? isEn ? 'To-Date Pace' : 'تحقيق اليوم'
+    : isSimulatedPace
+    ? isEn ? `Sim Day ${elapsedWorkingDays}` : `محاكاة يوم ${elapsedWorkingDays}`
+    : isEn ? 'Cycle Result' : 'تحقيق الدورة';
 
   const fmtVal = (v) => {
     const num = Number(v) || 0;
@@ -208,17 +238,21 @@ export default function TargetPacingPanel({
 
     const headerLines = isEn
       ? [
-          `🎯 Daily Target Pacing & Coaching Priority Report`,
-          `📅 Period: ${periodText} | Working Day: ${elapsedWorkingDays} / ${totalWorkingDays} (${paceRatioPct}%)`,
+          isLiveCurrent
+            ? `🎯 Daily Target Pacing & Coaching Priority Report (Live Cycle)`
+            : `📁 Cycle Target Review & Coaching Priority Report (Completed Cycle)`,
+          `📅 Period: ${periodText} | Working Days: ${elapsedWorkingDays} / ${totalWorkingDays} (${paceRatioPct}%)`,
           `⚙️ Target (Stage ${targetConfig.activeTier}): ${fmtVal(effectiveTiers[targetConfig.activeTier])} ${unitLabel} | 1 Pt = ${targetConfig.egpPerPoint} EGP`,
-          `📊 Team Pacing: ${activeOverallPacingPct}% | 🟢 On Track: ${visibleCounts.onTrack} | 🟡 Follow-up: ${visibleCounts.followUp} | 🔴 Coaching Priority: ${visibleCounts.coaching}`,
+          `📊 Team Attainment: ${activeOverallPacingPct}% | 🟢 On Track: ${visibleCounts.onTrack} | 🟡 Follow-up: ${visibleCounts.followUp} | 🔴 Coaching Priority: ${visibleCounts.coaching}`,
           `━━━━━━━━━━━━━━━━━━━━`
         ]
       : [
-          `🎯 تقرير متابعة الأداء والتارجت اليومي (Coaching Priority)`,
-          `📅 الفترة: ${periodText} | يوم العمل: ${elapsedWorkingDays} من ${totalWorkingDays} (${paceRatioPct}%)`,
+          isLiveCurrent
+            ? `🎯 تقرير متابعة الأداء والتارجت اليومي (الدورة الحالية الجارية)`
+            : `📁 تقرير مراجعة تارجت وفجوات الدورة (${periodText} — دورة منتهية)`,
+          `📅 الفترة: ${periodText} | أيام العمل: ${elapsedWorkingDays} من ${totalWorkingDays} (${paceRatioPct}%)`,
           `⚙️ التارجت (المستوى ${targetConfig.activeTier}): ${fmtVal(effectiveTiers[targetConfig.activeTier])} ${unitLabel} | معامل النقطة: ${targetConfig.egpPerPoint} ج`,
-          `📊 إجمالي المسار: ${activeOverallPacingPct}% | 🟢 على المسار: ${visibleCounts.onTrack} | 🟡 متابعة: ${visibleCounts.followUp} | 🔴 أولوية كوتشينج: ${visibleCounts.coaching}`,
+          `📊 إجمالي التحقيق: ${activeOverallPacingPct}% | 🟢 على المسار: ${visibleCounts.onTrack} | 🟡 متابعة: ${visibleCounts.followUp} | 🔴 أولوية كوتشينج: ${visibleCounts.coaching}`,
           `━━━━━━━━━━━━━━━━━━━━`
         ];
 
@@ -475,6 +509,127 @@ export default function TargetPacingPanel({
 
   return (
     <div className="space-y-5 animate-fade-up">
+      {/* 0. Clear Honest Cycle Status Banner (Completed Past vs Live Current vs Empty Current) */}
+      {isEmptyCurrent ? (
+        <section
+          className="p-8 rounded-3xl border text-center space-y-4 animate-fade-up"
+          style={{
+            backgroundColor: t.cardBg,
+            borderColor: t.amber,
+            boxShadow: t.shadow
+          }}
+        >
+          <div
+            className="w-14 h-14 rounded-2xl mx-auto flex items-center justify-center"
+            style={{ backgroundColor: t.amberSoft, color: t.amber }}
+          >
+            <Calendar size={28} />
+          </div>
+          <div className="space-y-1.5 max-w-xl mx-auto">
+            <h3 className="text-lg font-black" style={{ color: t.textPrimary }}>
+              {isEn
+                ? `No subscriptions uploaded yet for Current Cycle (${startDate} → ${endDate})`
+                : `لم يتم رفع أي اشتراكات لدورة الشهر الحالي (${startDate} ➔ ${endDate}) حتى الآن`}
+            </h3>
+            <p className="text-xs md:text-sm font-semibold leading-relaxed" style={{ color: t.textSecondary }}>
+              {isEn
+                ? `Latest uploaded subscription date in database is ${latestUploadedDate || 'N/A'}. Once you upload this month's Subscriptions sheet, daily To-Date Pacing will activate automatically.`
+                : `آخر تاريخ اشتراكات مرفوع في قاعدة البيانات حالياً هو (${latestUploadedDate || '-'}). بمجرد رفع شيت اشتراكات الشهر الحالي، هتشتغل حسبة "المفروض لحد اليوم" و"تحقيق اليوم %" تلقائياً.`}
+            </p>
+          </div>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+            {onOpenUploadModal && (
+              <button
+                type="button"
+                onClick={onOpenUploadModal}
+                className="px-5 py-2.5 rounded-2xl text-xs font-black cursor-pointer transition-all hover:opacity-90"
+                style={{ backgroundColor: t.accent, color: '#FDFBF7' }}
+              >
+                ⬆️ {isEn ? 'Upload Current Month Subscriptions' : 'رفع شيت اشتراكات الشهر الحالي'}
+              </button>
+            )}
+            {latestWithDataMonth && (
+              <button
+                type="button"
+                onClick={() => onSelectCycle(latestWithDataMonth.startDate, latestWithDataMonth.endDate)}
+                className="px-5 py-2.5 rounded-2xl border text-xs font-black cursor-pointer transition-all hover:scale-[1.02]"
+                style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder, color: t.textPrimary }}
+              >
+                📁 {isEn ? `Review Last Uploaded Cycle (${latestWithDataMonth.shortLabel})` : `مراجعة آخر دورة مرفوعة (${latestWithDataMonth.shortLabel})`}
+              </button>
+            )}
+          </div>
+        </section>
+      ) : (
+      <>
+      {isCompletedPast && (
+        <div
+          className="px-4 py-3 rounded-2xl border flex flex-wrap items-center justify-between gap-3 text-xs"
+          style={{
+            backgroundColor: t.amberSoft,
+            borderColor: t.amber
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2 font-extrabold" style={{ color: t.textPrimary }}>
+            <span className="px-2 py-0.5 rounded-lg text-[10px] font-black" style={{ backgroundColor: t.amber, color: '#FDFBF7' }}>
+              {isEn ? 'COMPLETED CYCLE' : 'دورة سابقة منتهية'}
+            </span>
+            <span>
+              {isEn
+                ? `Viewing historical cycle (${startDate} → ${endDate}). Latest uploaded data ends on ${latestUploadedDate || endDate}.`
+                : `المعروض حالياً هو دورة سابقة منتهية (${startDate} ➔ ${endDate}) — آخر اشتراكات مرفوعة حتى ${latestUploadedDate || endDate}.`}
+            </span>
+            {!hasCurrentCycleData && currentCycle && (
+              <span className="font-bold" style={{ color: t.textSecondary }}>
+                {isEn
+                  ? `(Current cycle ${currentCycle.shortLabel} has 0 uploaded subscriptions yet)`
+                  : `(دورة الشهر الحالي ${currentCycle.shortLabel} لم تُرفع اشتراكاتها بعد)`}
+              </span>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5">
+            {currentCycle && !hasCurrentCycleData && (
+              <button
+                type="button"
+                onClick={() => onSelectCycle(currentCycle.startDate, currentCycle.endDate)}
+                className="px-3 py-1 rounded-xl border text-[11px] font-extrabold cursor-pointer"
+                style={{ backgroundColor: t.cardBg, borderColor: t.cardBorder, color: t.textSecondary }}
+              >
+                📅 {isEn ? `Current Cycle (0)` : `الدورة الحالية (0 اشتراكات)`}
+              </button>
+            )}
+            {onOpenUploadModal && !hasCurrentCycleData && (
+              <button
+                type="button"
+                onClick={onOpenUploadModal}
+                className="px-3 py-1 rounded-xl text-[11px] font-extrabold cursor-pointer"
+                style={{ backgroundColor: t.accent, color: '#FDFBF7' }}
+              >
+                ⬆️ {isEn ? 'Upload New Month' : 'رفع اشتراكات الشهر الحالي'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
+      {isLiveCurrent && (
+        <div
+          className="px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs font-extrabold"
+          style={{ backgroundColor: t.goodSoft, borderColor: t.good, color: t.good }}
+        >
+          <span className="inline-flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full animate-pulse-dot" style={{ backgroundColor: t.good }} />
+            {isEn
+              ? `LIVE CURRENT CYCLE (${startDate} → ${endDate}) • Subscriptions updated through ${pacing.referenceDate || latestUploadedDate}`
+              : `🟢 دورة الشهر الحالي جارية (${startDate} ➔ ${endDate}) • آخر تحديث اشتراكات حتى ${pacing.referenceDate || latestUploadedDate}`}
+          </span>
+          <span className="tabular-nums">
+            {isEn ? `Working Day ${elapsedWorkingDays} / ${totalWorkingDays}` : `يوم عمل ${elapsedWorkingDays} من ${totalWorkingDays}`}
+          </span>
+        </div>
+      )}
+
       {/* 1. Smart All-Time Cycle Quick-Jump Strip */}
       {isAllTime && availableMonths.length > 0 && (
         <div
@@ -544,12 +699,18 @@ export default function TargetPacingPanel({
             <div>
               <span className="text-xs font-extrabold flex items-center gap-1.5" style={{ color: t.textSecondary }}>
                 <Target size={15} style={{ color: t.accent }} />
-                <span>{isEn ? 'Overall Target Pacing' : 'مؤشر تحقيق المسار اليومي'}</span>
+                <span>
+                  {isLiveCurrent
+                    ? isEn ? 'Live To-Date Target Pacing' : 'مؤشر تحقيق المسار اليومي (مباشر)'
+                    : isSimulatedPace
+                    ? isEn ? `Simulated Pacing (Day ${elapsedWorkingDays})` : `محاكاة المسار (يوم عمل ${elapsedWorkingDays})`
+                    : isEn ? 'Cycle Target Attainment' : 'مؤشر تحقيق تارجت الدورة'}
+                </span>
               </span>
               <p className="text-[11px] font-semibold mt-0.5" style={{ color: t.textMuted }}>
                 {isEn
                   ? `Stage ${targetConfig.activeTier} • ${elapsedWorkingDays}/${totalWorkingDays} working days`
-                  : `المستوى ${targetConfig.activeTier} • يوم عمل ${elapsedWorkingDays} من ${totalWorkingDays}`}
+                  : `المستوى ${targetConfig.activeTier} • ${isCompletedPast && !isSimulatedPace ? `دورة مكتملة (${totalWorkingDays}/${totalWorkingDays} يوم)` : `يوم عمل ${elapsedWorkingDays} من ${totalWorkingDays}`}`}
               </p>
             </div>
             <span
@@ -597,7 +758,7 @@ export default function TargetPacingPanel({
                   {activeOverallPacingPct}%
                 </span>
                 <span className="text-[10px] font-bold mt-1" style={{ color: t.textMuted }}>
-                  {isEn ? 'To-Date Pace' : 'تحقيق اليوم'}
+                  {gaugeSubLabel}
                 </span>
               </div>
             </div>
@@ -613,7 +774,7 @@ export default function TargetPacingPanel({
               </div>
               <div className="p-2 rounded-xl border" style={{ backgroundColor: t.inputBg, borderColor: t.cardBorder }}>
                 <span className="text-[10px] font-bold block" style={{ color: t.textMuted }}>
-                  {isEn ? 'Expected To-Date / Rep' : 'المفروض لحد اليوم / سيلز'}
+                  {expectedLabelShort}
                 </span>
                 <span className="text-base font-black tabular-nums" style={{ color: t.accent }}>
                   {fmtVal(refExpectedLine)} <span className="text-[10px] font-bold">{unitLabel}</span>
@@ -1324,9 +1485,11 @@ export default function TargetPacingPanel({
                 <th className="py-3.5 px-4">{isEn ? 'Sales Rep' : 'موظف السيلز'}</th>
                 <th className="py-3.5 px-3">{isEn ? 'Status' : 'الحالة'}</th>
                 <th className="py-3.5 px-4 min-w-[235px]">
-                  {isEn ? 'Target Progress & Pace Line' : 'التقدم نحو التارجت وخط المسار اليومي'}
+                  {isLiveCurrent
+                    ? isEn ? 'Target Progress & Daily Pace Line' : 'التقدم نحو التارجت وخط المسار اليومي'
+                    : isEn ? 'Cycle Target Progress' : 'التقدم نحو تارجت الدورة'}
                 </th>
-                <th className="py-3.5 px-3">{isEn ? 'Pacing %' : 'تحقيق اليوم %'}</th>
+                <th className="py-3.5 px-3">{paceColumnTitle}</th>
                 <th className="py-3.5 px-3">{isEn ? 'Gap / Surplus' : 'الفجوة / الفائض'}</th>
                 <th className="py-3.5 px-3">{isEn ? 'vs Team Avg' : 'عن متوسط السيلز'}</th>
                 <th className="py-3.5 px-4 min-w-[250px]">{isEn ? 'Visible Root Causes (Leads / CR / AOV)' : 'الأسباب الظاهرة ومؤشرات الأداء'}</th>
@@ -1648,6 +1811,8 @@ export default function TargetPacingPanel({
           </table>
         </div>
       </section>
+      </>
+      )}
     </div>
   );
 }

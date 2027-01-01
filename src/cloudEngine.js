@@ -658,6 +658,35 @@ const ARABIC_MONTH_NAMES = {
   '12': 'ديسمبر'
 };
 
+function getTodayYmdLocal() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+export function getCurrentBusinessCycle(refDate = new Date()) {
+  const yNum = refDate.getFullYear();
+  const mNum = refDate.getMonth() + 1;
+  const dNum = refDate.getDate();
+  const startY = dNum >= 21 ? yNum : mNum === 1 ? yNum - 1 : yNum;
+  const startM = dNum >= 21 ? mNum : mNum === 1 ? 12 : mNum - 1;
+  const endY = dNum >= 21 ? (mNum === 12 ? yNum + 1 : yNum) : yNum;
+  const endM = dNum >= 21 ? (mNum === 12 ? 1 : mNum + 1) : mNum;
+  const sM = String(startM).padStart(2, '0');
+  const eM = String(endM).padStart(2, '0');
+  const mName = ARABIC_MONTH_NAMES[eM] || eM;
+  return {
+    ym: `${endY}-${eM}`,
+    endM,
+    startDate: `${startY}-${sM}-21`,
+    endDate: `${endY}-${eM}-20`,
+    label: `شهر ${endM} (${mName} • 21/${sM} ➔ 20/${eM})`,
+    shortLabel: `شهر ${endM} (21/${sM} - 20/${eM})`
+  };
+}
+
 function getLastDayOfMonth(ym) {
   const [yStr, mStr] = String(ym).split('-');
   const y = parseInt(yStr, 10);
@@ -884,6 +913,22 @@ export function computePerformanceFromCloudDb(
     }
   }
 
+  const todayYmd = getTodayYmdLocal();
+  const currentCycleInfo = getCurrentBusinessCycle();
+  if (!monthStatsMap[currentCycleInfo.ym]) {
+    monthStatsMap[currentCycleInfo.ym] = {
+      count: 0,
+      revenue: 0,
+      minDate: null,
+      maxDate: null,
+      startDate: currentCycleInfo.startDate,
+      endDate: currentCycleInfo.endDate,
+      startM: parseInt(currentCycleInfo.startDate.slice(5, 7), 10),
+      endM: currentCycleInfo.endM,
+      endY: parseInt(currentCycleInfo.endDate.slice(0, 4), 10)
+    };
+  }
+
   const available_months = Object.keys(monthStatsMap)
     .sort()
     .reverse()
@@ -892,6 +937,8 @@ export function computePerformanceFromCloudDb(
       const sM = String(info.startM).padStart(2, '0');
       const eM = String(info.endM).padStart(2, '0');
       const mName = ARABIC_MONTH_NAMES[eM] || eM;
+      const isCurrentCycle = ym === currentCycleInfo.ym;
+      const isCompletedCycle = info.endDate < todayYmd;
       return {
         ym,
         label: `شهر ${info.endM} (${mName} • 21/${sM} ➔ 20/${eM})`,
@@ -901,7 +948,10 @@ export function computePerformanceFromCloudDb(
         startDate: info.startDate,
         endDate: info.endDate,
         actualMinDate: info.minDate,
-        actualMaxDate: info.maxDate
+        actualMaxDate: info.maxDate,
+        isCurrentCycle,
+        isCompletedCycle,
+        hasData: info.count > 0
       };
     });
 
@@ -2187,29 +2237,58 @@ export function computeTargetPacingAnalytics(
   }
   const effectiveTiers = { A: tierA, B: tierB, C: tierC };
 
-  // Determine Period Scope & Working Days Elapsed (5 working days / week = 2 days off / week)
+  // Determine Period Scope, Cycle Status & Working Days Elapsed (5 working days / week = 2 days off / week)
+  const todayYmd = getTodayYmdLocal();
+  const currentCycle = getCurrentBusinessCycle();
+  const hasCurrentCycleData = Boolean(
+    (dbSummary?.available_months || []).find((m) => m.ym === currentCycle.ym && m.count > 0)
+  );
   const isAllTime = !startDate && !endDate;
-  const monthsCountInPeriod = isAllTime
-    ? Math.max(1, (dbSummary?.available_months || []).length || 1)
-    : 1;
+  const dataMonthsCount = Math.max(
+    1,
+    (dbSummary?.available_months || []).filter((m) => (m.count || 0) > 0).length || 1
+  );
+  const monthsCountInPeriod = isAllTime ? dataMonthsCount : 1;
   const totalWorkingDays = cfg.workingDaysPerCycle;
 
   let autoElapsedWorkingDays = totalWorkingDays;
   let cycleCalendarDays = 30;
   let elapsedCalendarDays = 30;
   let referenceDate = periodSummary?.period_max_date || dbSummary?.max_date || '';
+  const periodMatchedOrders = Number(periodSummary?.matched_total_orders) || 0;
+  const periodRawOrders = Number(periodSummary?.total_raw_orders) || 0;
+
+  let cycleStatus = 'completed_past'; // 'all_time' | 'empty_current' | 'live_current' | 'completed_past' | 'custom'
+  if (isAllTime) {
+    cycleStatus = 'all_time';
+  } else if (startDate && endDate && startDate <= todayYmd && endDate >= todayYmd) {
+    cycleStatus = periodRawOrders > 0 || periodMatchedOrders > 0 ? 'live_current' : 'empty_current';
+  } else if (endDate && endDate < todayYmd) {
+    cycleStatus = 'completed_past';
+  } else {
+    cycleStatus = 'custom';
+  }
 
   if (startDate && endDate) {
     cycleCalendarDays = diffDaysInclusive(startDate, endDate);
-    const cappedRef =
-      referenceDate && referenceDate >= startDate && referenceDate < endDate ? referenceDate : endDate;
-    elapsedCalendarDays = Math.min(cycleCalendarDays, diffDaysInclusive(startDate, cappedRef));
+    if (cycleStatus === 'live_current' || cycleStatus === 'empty_current') {
+      const liveRef =
+        periodSummary?.period_max_date && periodSummary.period_max_date >= startDate
+          ? periodSummary.period_max_date
+          : todayYmd;
+      const cappedLive = liveRef > endDate ? endDate : liveRef;
+      elapsedCalendarDays = Math.min(cycleCalendarDays, diffDaysInclusive(startDate, cappedLive));
+    } else {
+      const cappedRef =
+        referenceDate && referenceDate >= startDate && referenceDate < endDate ? referenceDate : endDate;
+      elapsedCalendarDays = Math.min(cycleCalendarDays, diffDaysInclusive(startDate, cappedRef));
+    }
     autoElapsedWorkingDays = Math.min(
       totalWorkingDays,
       Math.max(1, Math.round((elapsedCalendarDays / cycleCalendarDays) * totalWorkingDays * 10) / 10)
     );
   } else if (startDate && !endDate) {
-    const refEnd = referenceDate || startDate;
+    const refEnd = referenceDate || todayYmd;
     elapsedCalendarDays = diffDaysInclusive(startDate, refEnd);
     cycleCalendarDays = Math.max(30, elapsedCalendarDays);
     autoElapsedWorkingDays = Math.min(
@@ -2218,6 +2297,7 @@ export function computeTargetPacingAnalytics(
     );
   }
 
+  const isSimulatedPace = cfg.elapsedWorkingDays !== null;
   const elapsedWorkingDays =
     cfg.elapsedWorkingDays !== null ? Math.min(totalWorkingDays, cfg.elapsedWorkingDays) : autoElapsedWorkingDays;
   const paceRatio = totalWorkingDays > 0 ? Math.min(1, elapsedWorkingDays / totalWorkingDays) : 1;
@@ -2479,6 +2559,12 @@ export function computeTargetPacingAnalytics(
     peakMonth,
     isPointsMode,
     isAllTime,
+    cycleStatus,
+    todayYmd,
+    currentCycle,
+    hasCurrentCycleData,
+    latestUploadedDate: dbSummary?.max_date || '',
+    isSimulatedPace,
     monthsCountInPeriod,
     totalWorkingDays,
     elapsedWorkingDays,

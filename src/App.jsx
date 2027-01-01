@@ -1232,7 +1232,13 @@ function App() {
                     </option>
                     {(dbSummary?.available_months || []).map((m) => (
                       <option key={m.ym} value={m.ym}>
-                        🎯 {formatMonthLabel(m, lang)} ({m.count.toLocaleString()})
+                        {m.isCurrentCycle
+                          ? m.count > 0
+                            ? `🟢 ${formatMonthLabel(m, lang)} (${m.count.toLocaleString()})`
+                            : isEn
+                            ? `📅 ${formatMonthLabel(m, lang)} — Current (0 uploaded)`
+                            : `📅 ${formatMonthLabel(m, lang)} — الحالي (0 اشتراكات)`
+                          : `🎯 ${formatMonthLabel(m, lang)} (${m.count.toLocaleString()})`}
                       </option>
                     ))}
                     <option value="custom">
@@ -1859,10 +1865,12 @@ function App() {
                       type="button"
                       onClick={() => {
                         setOverviewSubTab('pacing');
-                        // Auto-select latest single business cycle when opening Target Pacing from All-Time
+                        // Auto-select latest single business cycle WITH data when opening Target Pacing from All-Time
                         // so monthly targets are never multiplied across 5 historical months
                         if (!startDate && !endDate && dbSummary?.available_months?.length > 0) {
-                          const latest = dbSummary.available_months[0];
+                          const latest =
+                            dbSummary.available_months.find((m) => (m.count || 0) > 0) ||
+                            dbSummary.available_months[0];
                           setCustomDateMode(false);
                           setStartDate(latest.startDate);
                           setEndDate(latest.endDate);
@@ -1920,6 +1928,7 @@ function App() {
                     savingConfig={savingTargetConfig}
                     configSaveMsg={targetConfigSaveMsg}
                     onInspectAgent={handleInspectAgent}
+                    onOpenUploadModal={() => setShowUploadModal(true)}
                     onSelectCycle={(s, e) => {
                       setCustomDateMode(false);
                       setStartDate(s);
